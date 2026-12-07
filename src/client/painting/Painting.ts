@@ -19,6 +19,8 @@ export type PaintingOptions = {
   reduced: () => boolean;
   /** Fill in with the entrance and arrivals; false draws everything at once. */
   entrance?: boolean;
+  /** After the entrance, the newest dots arrive one by one (default); false puts them in the entrance. */
+  arrivals?: boolean;
   /** Share (0..1) of the older dots drawn so far, for a count-up beside the painting. */
   onProgress?: (k: number) => void;
 };
@@ -103,7 +105,7 @@ export class Painting {
   /** Every dot, oldest first. Replaces what was there and restarts the entrance. */
   setPoints(points: readonly Pt[]): void {
     this.dots = points.map((p, i) => ({ x: p.x, y: p.y, fill: lutCss(p.x, p.y), layer: Math.floor(hash01(i) * LAYERS) }));
-    this.tailFrom = this.dots.length - arrivals(this.dots.length);
+    this.tailFrom = this.dots.length - (this.opts.arrivals === false ? 0 : arrivals(this.dots.length));
     this.stamped = 0;
     this.elapsed = -1;
     this.layout();

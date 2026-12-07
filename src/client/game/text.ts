@@ -41,6 +41,14 @@ export function dayStanding(percentile: number | null): string {
   return `Better than ${percentile}% of today's players`;
 }
 
+/** The line under the result's total: "closer than 81% of today’s players". */
+export function resultLine(percentile: number | null): string {
+  if (percentile === null) return 'one of the first to finish today';
+  if (percentile <= 0) return 'the crowd read today better than you did';
+  if (percentile >= 100) return 'closer than everyone today so far';
+  return `closer than ${percentile}% of today’s players`;
+}
+
 export function streakText(streak: number): string {
   return streak > 0 ? `${fmt(streak)}-day streak` : 'Streak starts today';
 }

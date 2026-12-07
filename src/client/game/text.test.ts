@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_DOTS, creditText, cueDraftProblem, cueReason, dayStanding, matchCaption, splitCaption, standing, streakText } from './text';
+import { FIRST_DOTS, creditText, cueDraftProblem, cueReason, dayStanding, matchCaption, resultLine, splitCaption, standing, streakText } from './text';
 
 describe('reveal copy', () => {
   it('words the reveal caption', () => {
@@ -37,6 +37,13 @@ describe('result copy', () => {
     expect(streakText(1)).toBe('1-day streak');
     expect(streakText(12)).toBe('12-day streak');
     expect(streakText(0)).toBe('Streak starts today');
+  });
+
+  it('words the result line honestly', () => {
+    expect(resultLine(81)).toBe('closer than 81% of today’s players');
+    expect(resultLine(null)).toBe('one of the first to finish today');
+    expect(resultLine(0)).toBe('the crowd read today better than you did');
+    expect(resultLine(100)).toBe('closer than everyone today so far');
   });
 });
 

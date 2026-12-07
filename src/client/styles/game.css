@@ -483,122 +483,171 @@ body,
   }
 }
 
-/* ---- result ---- */
+/* ---- result: the total, five clouds, the painting (your dots fly into it), what next ---- */
 .result {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom, 0px));
 }
-.result-field {
-  display: flex;
-  flex: none;
-  height: clamp(150px, 27vh, 260px);
-  padding: var(--s-3) var(--gutter) 0;
+.r-score {
+  padding: 8px var(--s-5) 0;
+  text-align: center;
 }
-.result-body {
-  display: flex;
-  flex-direction: column;
-  padding: var(--s-4) var(--gutter) calc(var(--s-6) + env(safe-area-inset-bottom, 0px));
-}
-.total {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-2);
-}
-.total-num {
+.r-num {
+  margin: 0;
   font-size: var(--fs-total);
-  font-weight: var(--fw-medium);
-  letter-spacing: -0.05em;
-  line-height: 0.9;
+  line-height: 0.86;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
 }
-.total-of {
-  font-size: var(--fs-xl);
-  color: var(--ink-3);
+.r-of {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
-.standing {
-  margin: var(--s-2) 0 0;
-  font-size: var(--fs-l);
-  letter-spacing: var(--track-tight);
+.r-of em {
+  font-style: normal;
+  color: var(--ink);
 }
 .streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 2px 0 0;
-  font-size: var(--fs-s);
-  color: var(--ink-2);
+  font-size: 14px;
+  color: var(--ink);
 }
-.palette {
+.streak i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.clouds {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3px;
-  margin-top: var(--s-5);
+  gap: 8px;
+  padding: 18px var(--gutter) 0;
 }
-.pal-col {
+.cl {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  padding: 0 0 6px;
+  padding: 0 0 4px;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: none;
-  text-align: left;
   cursor: pointer;
 }
-.pal-col.is-sel {
-  border-bottom-color: var(--ink);
-}
-.pal-sw {
+.cl-cv {
   display: block;
-  height: 36px;
+  width: 100%;
+  height: 64px;
 }
-.pal-t {
-  border-radius: var(--r-m) var(--r-m) 0 0;
+.cl-w {
+  display: flex;
+  align-items: flex-start;
+  min-height: 28px;
+  padding-bottom: 1px;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid transparent;
 }
-.pal-y {
-  margin-top: 2px;
-  border-radius: 0 0 var(--r-m) var(--r-m);
+.cl.is-sel .cl-w {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
-.pal-y.is-own {
+.cl-pr {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--hair-strong);
-  font-size: var(--fs-2xs);
-  color: var(--ink-2);
+  gap: 4px;
 }
-.pal-word {
-  margin-top: 6px;
-  overflow: hidden;
-  font-size: var(--fs-2xs);
-  color: var(--ink-2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.cl-sw {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--hair);
 }
-.pal-pts {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-medium);
+.cl-sw.is-yours {
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 2.5px rgba(18, 17, 16, 0.55);
+}
+.cl-sw.is-own {
+  box-shadow: inset 0 0 0 1px var(--hair-strong);
+}
+.cl-m {
+  margin-left: 3px;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variation-settings: 'opsz' 14;
 }
 .pal-names {
-  min-height: 2.8em;
-  margin: var(--s-2) 0 0;
+  min-height: 20px;
+  margin: 10px var(--s-5) 0;
   font-size: var(--fs-s);
+  line-height: 1.5;
+  text-align: center;
   color: var(--ink-2);
 }
 .pal-names b {
   font-weight: var(--fw-medium);
   color: var(--ink);
 }
-.actions {
-  display: grid;
-  gap: var(--s-2);
-  margin-top: var(--s-4);
+.r-paint {
+  display: flex;
+  flex-direction: column;
+  padding: 16px var(--gutter) 0;
 }
-.join {
-  justify-self: center;
+.r-paint-lbl {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: 0 2px 8px;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.r-paint-lbl em {
+  flex: none;
+  font-style: normal;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.band {
+  position: relative;
+  height: clamp(200px, 32vh, 320px);
+}
+.band.is-empty {
+  border-radius: var(--r-plate);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.r-act {
+  display: grid;
+  gap: 10px;
+  padding: 18px var(--s-5) 0;
+}
+.r-act .btn-secondary {
+  min-height: 46px;
+}
+.r-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px var(--s-5) 0;
 }
 .links {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  margin-top: var(--s-2);
+  gap: 0 var(--s-3);
 }
 .check {
   display: flex;
@@ -615,6 +664,79 @@ body,
   height: 18px;
   margin: 0;
   accent-color: var(--ink);
+}
+/* A stack of full-width actions (Give, Fresh's empty state). */
+.actions {
+  display: grid;
+  gap: 10px;
+  margin-top: var(--s-4);
+}
+/* A dot on its way from the result card into the painting. */
+.fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 2.5px rgba(18, 17, 16, 0.6);
+  pointer-events: none;
+  will-change: transform;
+}
+@media (min-width: 640px) and (min-aspect-ratio: 1/1) {
+  .result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+    grid-template-areas:
+      'score act'
+      'clouds clouds'
+      'names names'
+      'paint paint'
+      'more more';
+    column-gap: 28px;
+    padding: 0 28px var(--s-5);
+  }
+  .r-score {
+    grid-area: score;
+    padding: 0;
+    text-align: left;
+  }
+  .r-num {
+    font-size: 88px;
+  }
+  .r-act {
+    grid-area: act;
+    align-self: center;
+    padding: 0;
+  }
+  .clouds {
+    grid-area: clouds;
+    gap: 14px;
+    padding: 18px 0 0;
+  }
+  .cl-cv {
+    height: 70px;
+  }
+  .pal-names {
+    grid-area: names;
+  }
+  .r-paint {
+    grid-area: paint;
+    padding: 12px 0 0;
+  }
+  .band {
+    height: clamp(220px, 40vh, 380px);
+  }
+  .r-more {
+    grid-area: more;
+    flex-direction: row;
+    justify-content: center;
+    gap: var(--s-4);
+  }
 }
 
 /* ---- give ---- */
@@ -979,25 +1101,8 @@ body,
   line-height: 1.4;
 }
 
-/* ---- wide screens: result, atlas (until restyled) ---- */
+/* ---- wide screens: atlas (until restyled) ---- */
 @media (min-width: 720px) {
-  .result {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-    height: 100%;
-    min-height: 0;
-  }
-  .result-field {
-    height: auto;
-    padding: var(--gutter);
-  }
-  .result-body {
-    overflow-y: auto;
-    padding: var(--s-4) var(--s-5) var(--s-5) var(--s-2);
-  }
-  .view-scroll:has(.result) {
-    overflow: hidden;
-  }
   .atlas {
     grid-template-columns: minmax(0, 1fr) var(--side-w);
     grid-template-rows: minmax(0, 1fr);
