@@ -15,7 +15,7 @@ import { getCard } from './card';
 import { SPLIT_CAP, crowdSnapshot, getCrowd, strideSample } from './crowdView';
 import { HttpError } from './errors';
 import { submitGuess } from './guess';
-import { getToday } from './today';
+import { MOD_TTL_MS, getToday } from './today';
 
 // Pass-through spy so the cap on detectSplit's input size can be asserted.
 vi.mock('../../shared/split', async (importOriginal) => {
@@ -129,6 +129,39 @@ describe('getToday', () => {
     expect(t.username).toBe('alice');
     expect(t.isMod).toBe(true);
     expect(t.results).toEqual([null, null, null, null, null]);
+  });
+
+  it('asks Reddit whether the player moderates at most once per 10 minutes', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    const ask = vi.spyOn(w.reddit, 'isModerator');
+    expect((await getToday(w.d)).isMod).toBe(false);
+    expect(await w.kv.hGet(keys.user(ALICE), 'mod')).toBe('0');
+    w.reddit.moderators.add('alice');
+    w.clock.now += MOD_TTL_MS - 1;
+    expect((await getToday(w.d)).isMod).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    w.clock.now += 1;
+    expect((await getToday(w.d)).isMod).toBe(true);
+    expect((await getToday(w.d)).isMod).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    // Cached per player: another user is asked about on their own.
+    expect((await getToday(w.as(BOB))).isMod).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('a failed moderator check is false and is asked again next time', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    w.reddit.moderators.add('alice');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ask = vi.spyOn(w.reddit, 'isModerator').mockRejectedValueOnce(new Error('reddit down'));
+    expect((await getToday(w.d)).isMod).toBe(false);
+    expect(await w.kv.hGet(keys.user(ALICE), 'mod')).toBeUndefined();
+    expect((await getToday(w.d)).isMod).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it('community cues carry their author; house cues do not', async () => {

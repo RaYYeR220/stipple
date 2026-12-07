@@ -3,6 +3,7 @@ import { percentile } from '../../shared/score';
 import type { CuePublic, DayLink, SlotResult, SlotVia, TodayResponse } from '../../shared/types';
 import type { Pt } from '../../shared/field';
 import type { Deps } from '../ports';
+import { keys } from '../store/keys';
 import {
   addToBoard,
   boardPercentile,
@@ -143,10 +144,23 @@ export function cuePublic(c: CueRec): CuePublic {
   return pub;
 }
 
-async function isModerator(deps: Deps, username: string | undefined): Promise<boolean> {
+/** How long a moderator check is trusted for the Mod desk link. */
+export const MOD_TTL_MS = 10 * 60_000;
+
+/**
+ * Whether to show the Mod desk link: Reddit's answer, cached 10 minutes in `u:{uid}` (`mod`,
+ * `modAt`) so a page load is not a Reddit call. A failed check is false and caches nothing. The
+ * mod desk itself always checks live.
+ */
+async function isModerator(deps: Deps, uid: string, username: string | undefined): Promise<boolean> {
   if (username === undefined) return false;
   try {
-    return await deps.reddit.isModerator(username);
+    const h = await deps.kv.hGetAll(keys.user(uid));
+    const age = deps.now() - Number(h.modAt);
+    if ((h.mod === '1' || h.mod === '0') && age >= 0 && age < MOD_TTL_MS) return h.mod === '1';
+    const mod = await deps.reddit.isModerator(username);
+    await deps.kv.hSet(keys.user(uid), { mod: mod ? '1' : '0', modAt: String(deps.now()) });
+    return mod;
   } catch (e) {
     console.error('isModerator failed', e);
     return false;
@@ -189,7 +203,7 @@ export async function getToday(deps: Deps, n?: number): Promise<TodayResponse> {
     dayCounts(deps.kv, dc.n),
     streak(deps.kv, uid, dc.today),
     dayPercentile(deps, dc, uid, p),
-    isModerator(deps, username),
+    isModerator(deps, uid, username),
   ]);
   const res: TodayResponse = { ...head, ...counts, results, total: p.done ? p.total : null, percentile: pct, streak: st, loggedIn: true, isMod };
   if (username !== undefined) res.username = username;
