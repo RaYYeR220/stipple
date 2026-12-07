@@ -1,0 +1,18 @@
+export const keys = {
+  meta: 'meta',
+  day: (n: number) => `d:${n}`,
+  cue: (id: string) => `c:${id}`,
+  guesses: (id: string) => `cg:${id}`,
+  bins: (id: string) => `cb:${id}`,
+  progress: (n: number, uid: string) => `up:${n}:${uid}`,
+  board: (n: number) => `lb:${n}`,
+  weekBoard: (week: string | number) => `lbg:${week}`,
+  user: (uid: string) => `u:${uid}`,
+  poolPending: 'pool:pending',
+  bankUsed: 'bank:used',
+  atlas: 'atlas',
+  deal: (uid: string) => `deal:${uid}`,
+  cueDay: (n: number, uid: string) => `cueday:${n}:${uid}`,
+  flags: (id: string) => `flags:${id}`,
+  streak: (uid: string) => `st:${uid}`,
+};
