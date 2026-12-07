@@ -13,9 +13,9 @@ committed, and the build is deterministic, so re-running it on unchanged inputs 
 
 | File | What it is | Source | Licence |
 |---|---|---|---|
-| `xkcd-rgb.txt` | 949 colour names with crowd-consensus hex values, from the xkcd colour survey (Randall Munroe, 2010) | <https://xkcd.com/color/rgb.txt>, downloaded 2026-12-07, header kept | CC0 1.0 |
+| `xkcd-rgb.txt` | 949 colour names with crowd-consensus hex values, from the xkcd colour survey (Randall Munroe, 2010) | <https://xkcd.com/color/rgb.txt>, downloaded 2026-12-07, header kept | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `words.txt` | Common English words: SCOWL/ESDB size 35 ("small"), US and British (-ise) spellings, variant level 1, diacritics stripped | <http://app.aspell.net/create?max_size=35&spelling=US&spelling=GBs&max_variant=0&diacritic=strip&special=hacker&download=wordlist&encoding=utf-8&format=inline>, downloaded 2026-12-07, licence header kept | SCOWL/ESDB licence (permissive, notice below) |
-| `ldnoobw-en.txt` | The English "List of Dirty, Naughty, Obscene, and Otherwise Bad Words", © 2012–2020 Shutterstock, Inc. | <https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words> (file `en`), downloaded 2026-12-07 | CC BY 4.0 |
+| `ldnoobw-en.txt` | The English "List of Dirty, Naughty, Obscene, and Otherwise Bad Words", © 2012–2020 Shutterstock, Inc. | <https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words> (file `en`), downloaded 2026-12-07 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified |
 | `house-cues.json` | The curated house cues | Written for Stipple | MIT, as the rest of this repository |
 | `vocab-extra.txt` | Colour vocabulary added to the dictionary | Written for Stipple | MIT |
 | `blocked-extra.txt`, `blocked-bigrams.txt` | Additions to the blocklist, and innocent word pairs that combine badly | Written for Stipple | MIT |
@@ -32,8 +32,10 @@ of the generated `words.ts`):
 > Kevin Atkinson makes no representations about the suitability of this database for any
 > purpose. It is provided "as is" without express or implied warranty.
 
-The LDNOOBW list is used with changes: only its single words and two-word phrases are read
-(longer phrases cannot fit a two-word cue), and our own entries are added.
+The LDNOOBW list is used under the Creative Commons Attribution 4.0 International licence
+(<https://creativecommons.org/licenses/by/4.0/>), with changes: only its single words and
+two-word phrases are read (longer phrases cannot fit a two-word cue), regular word forms are
+derived from it, and our own entries are added. The result ships as `src/server/content/blocked.ts`.
 
 ## House cues
 
