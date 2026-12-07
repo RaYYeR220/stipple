@@ -85,7 +85,7 @@ export function Give({ go }: { go: (v: View) => void }) {
       <div className="give">
         <div className="give-done" role="status">
           <span className="give-chip" style={{ background: done.hex }} aria-hidden="true" />
-          <h2 className="give-title">“{done.text}” is live</h2>
+          <h2 className="give-title display">“{done.text}” is live</h2>
           <p className="give-sub">
             Your cue for {done.name} is in Fresh cues now. Once enough players have read it, it can be picked for a daily palette, with your name on it.
           </p>
@@ -106,8 +106,8 @@ export function Give({ go }: { go: (v: View) => void }) {
 
   return (
     <form className="give" onSubmit={(e) => void submit(e)} noValidate>
-      <h2 className="give-title">Leave a cue for tomorrow</h2>
-      <p className="give-sub">Pick a colour, then name it in one or two everyday words. No colour words: the crowd has to read your mind.</p>
+      <h2 className="give-title display">Pick a colour, then name it</h2>
+      <p className="give-sub">One or two everyday words. No colour words: the crowd has to read your mind.</p>
 
       {dealError ? (
         <p className="error" role="alert">
@@ -146,7 +146,7 @@ export function Give({ go }: { go: (v: View) => void }) {
       </label>
       <input
         id="cue-text"
-        className="text-input"
+        className="text-input cue-input display"
         type="text"
         inputMode="text"
         autoComplete="off"

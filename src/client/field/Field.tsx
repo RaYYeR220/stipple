@@ -126,6 +126,8 @@ export function Field(props: FieldProps) {
       const L = latest.current;
       if (L.faded && L.peek && !L.interactive) {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        // A press on a control over the field (an Atlas word) is that control's, not a peek.
+        if (e.target instanceof Element && e.target.closest('button, a, input')) return;
         try {
           root.setPointerCapture(e.pointerId);
         } catch {

@@ -58,7 +58,7 @@ export function Mod() {
 function ModList(p: { title: string; empty: string; cues: ModCue[] | undefined; busy: string | null; actions: Action[]; onAct: (c: ModCue, a: Action) => Promise<void> }) {
   return (
     <section className="mod-section">
-      <h2 className="section-title">
+      <h2 className="section-title display">
         {p.title}
         {p.cues ? <span className="count"> {p.cues.length}</span> : null}
       </h2>
@@ -122,7 +122,7 @@ function HouseForm() {
 
   return (
     <section className="mod-section">
-      <h2 className="section-title">Add a house cue</h2>
+      <h2 className="section-title display">Add a house cue</h2>
       <form className="house" onSubmit={(e) => void submit(e)}>
         <label className="field-label" htmlFor="house-hex">
           Colour

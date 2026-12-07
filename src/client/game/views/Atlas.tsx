@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { fieldHex } from '../../../shared/field';
 import { nameColour } from '../../../shared/namer';
 import type { AtlasEntry, CrowdSnapshot } from '../../../shared/types';
 import { api, errorText } from '../../api';
@@ -52,7 +53,7 @@ export function Atlas() {
   return (
     <div className="atlas">
       <div className="atlas-field">
-        <Field label="The Atlas: past cues placed where the crowd put them" onLayer={onLayer}>
+        <Field label="The Atlas: past cues placed where the crowd put them. Press and hold to see the field." onLayer={onLayer} faded peek>
           <div className={`atlas-labels${sel ? ' has-sel' : ''}`}>
             {(entries ?? []).map((e) => (
               <button
@@ -65,7 +66,7 @@ export function Atlas() {
                 aria-label={`${e.text}, day ${e.day}, ${plural(e.plays, 'dot')}, read as ${nameColour(e.at)}`}
                 onClick={() => void select(sel?.cueId === e.cueId ? null : e)}
               >
-                <span className="atlas-pin" aria-hidden="true" />
+                <span className="atlas-pin" style={{ background: fieldHex(e.at) }} aria-hidden="true" />
                 <span>{e.text}</span>
               </button>
             ))}
@@ -77,7 +78,7 @@ export function Atlas() {
         {sel ? (
           <>
             <div className="atlas-head">
-              <h2 className="atlas-title">{sel.text}</h2>
+              <h2 className="atlas-title display">{sel.text}</h2>
               <button type="button" className="btn btn-quiet btn-small" onClick={() => void select(null)}>
                 Close
               </button>

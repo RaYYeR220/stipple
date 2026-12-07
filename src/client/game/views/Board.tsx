@@ -71,14 +71,20 @@ export function Board({ day }: { day: number }) {
           <ol className="rows">
             {list.map((r) => (
               <li key={`${r.rank}-${r.name}`} className={`row${r.you ? ' is-you' : ''}`}>
-                <span className="row-rank">{r.rank}</span>
-                {r.avatarUrl ? <img className="avatar" src={r.avatarUrl} alt="" width={24} height={24} /> : <span className="avatar is-empty" />}
+                <span className="row-rank display">{r.rank}</span>
+                {r.avatarUrl ? (
+                  <img className="avatar" src={r.avatarUrl} alt="" width={24} height={24} />
+                ) : (
+                  <span className="avatar is-initial" aria-hidden="true">
+                    {r.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
                 <span className="row-name">
                   u/{r.name}
                   {r.you ? <span className="row-you"> · you</span> : null}
                 </span>
                 <span className="row-value">
-                  {fmt(r.value)} <span className="row-unit">{tab.unit}</span>
+                  <span className="display">{fmt(r.value)}</span> <span className="row-unit">{tab.unit}</span>
                 </span>
               </li>
             ))}

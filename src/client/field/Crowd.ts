@@ -15,7 +15,6 @@ import { REVEAL_FAILSAFE_MS, clamp, easeOut, markColour, stippleTiming } from '.
 
 type Dot = { x: number; y: number; fill: string; line: string; pale: boolean; r: number; delay: number; dur: number; born?: number };
 type Ripple = { x: number; y: number; t: number };
-type Pair = { you: Pt | null; target: Pt };
 
 export type CrowdStyle = {
   /** Crowd dot radius range (px): each dot gets one in [dotR, dotR + dotSpread]. */
@@ -59,7 +58,6 @@ export class CrowdLayer {
   private ringStart = 0;
   private reticle: Pt | null = null;
   private leaderFrom: number | null = null;
-  private pairs: Pair[] = [];
   private outlined = false;
   private t0 = 0;
   private raf = 0;
@@ -103,7 +101,6 @@ export class CrowdLayer {
     this.target = null;
     this.reticle = null;
     this.leaderFrom = null;
-    this.pairs = [];
     this.force = false;
     delete this.canvas.dataset.dots;
     this.kick();
@@ -135,12 +132,6 @@ export class CrowdLayer {
   setTarget(p: Pt | null, animate = true, delay = 0): void {
     this.target = p;
     this.ringStart = animate && !this.reduced() ? performance.now() + delay : -Infinity;
-    this.kick();
-  }
-
-  /** Each target with the player's dot, joined by a hairline. */
-  setPairs(pairs: Pair[]): void {
-    this.pairs = pairs;
     this.kick();
   }
 
@@ -271,8 +262,6 @@ export class CrowdLayer {
     }
     ctx.globalAlpha = 1;
 
-    for (const pr of this.pairs) this.drawPair(ctx, pr);
-
     // Target: a filled disc with a white-then-ink double ring, drawn in clockwise from 12 o'clock.
     if (this.target) {
       const k = clamp((t - this.ringStart) / RING_MS, 0, 1);
@@ -358,31 +347,5 @@ export class CrowdLayer {
       ctx.arc(x, y, r + 2.5, 0, Math.PI * 2);
       ctx.stroke();
     });
-  }
-
-  private drawPair(ctx: CanvasRenderingContext2D, pr: Pair): void {
-    const { w, h } = this;
-    const tx = pr.target.x * w;
-    const ty = pr.target.y * h;
-    if (pr.you) {
-      const yx = pr.you.x * w;
-      const yy = pr.you.y * h;
-      // Hue is a circle: join the pair the short way round, through the side edges if needed.
-      const dx = pr.target.x - pr.you.x;
-      const wrap = Math.abs(dx) > 0.5 ? (dx > 0 ? -w : w) : 0;
-      ctx.strokeStyle = markColour(pr.target);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(yx, yy);
-      ctx.lineTo(tx + wrap, ty);
-      if (wrap) {
-        ctx.moveTo(yx - wrap, yy);
-        ctx.lineTo(tx, ty);
-      }
-      ctx.stroke();
-    }
-    const fill = css(pr.target);
-    this.seam(tx, 10, (x) => this.drawTarget(ctx, x, ty, 6, fill, 1));
-    if (pr.you) this.drawYou(ctx, pr.you, 4.5);
   }
 }
