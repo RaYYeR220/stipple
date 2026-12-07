@@ -31,4 +31,6 @@ export const keys = {
   dayPlayers: (n: number) => `dp:${n}`,
   /** Counter: new guesses stored on day n's palette. */
   dayDots: (n: number) => `dd:${n}`,
+  /** Journeys telemetry id for a player's day n ('-' = none could be started). */
+  journey: (n: number, uid: string) => `jr:${n}:${uid}`,
 };

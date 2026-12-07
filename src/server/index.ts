@@ -1,8 +1,9 @@
-import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { createServer, getServerPort } from '@devvit/web/server';
+import { createApp } from './app';
+import { devvitDeps, resolveUsername } from './devvit';
 
-const app = new Hono();
+const app = createApp(devvitDeps(), { middleware: [resolveUsername] });
 
 serve({
   fetch: app.fetch,

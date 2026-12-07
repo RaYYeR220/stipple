@@ -9,6 +9,7 @@
     "build:bank": "tsx tools/build-bank.ts",
     "deploy": "npm run test:types && npm run lint && devvit upload",
     "dev": "devvit playtest",
+    "dev:local": "concurrently -k -n web,api -c blue,magenta \"vite\" \"tsx tools/dev-server.ts\"",
     "launch": "npm run deploy && devvit publish",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "login": "devvit login",
@@ -20,6 +21,7 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@devvit/analytics": "0.15.6",
     "@devvit/start": "0.15.6",
     "@devvit/web": "0.15.6",
     "@hono/node-server": "2.1.6",
@@ -35,6 +37,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "concurrently": "10.1.0",
     "eslint": "10.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.7",

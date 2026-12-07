@@ -2,7 +2,7 @@ import { isoWeek } from '../../shared/day';
 import type { Pt } from '../../shared/field';
 import { deltaE, matchPct, percentile } from '../../shared/score';
 import type { GuessRequest, GuessResponse, RealtimePing, SlotResult } from '../../shared/types';
-import type { Deps } from '../ports';
+import type { Deps, DotEvent } from '../ports';
 import { keys } from '../store/keys';
 import { addDayPlayer, incrDayDots, quantizePt, storeGuess, storeLateGuess, streak } from '../store/repo';
 import type { CueRec } from '../store/repo';
@@ -40,6 +40,16 @@ async function giverPoints(deps: Deps, cue: CueRec, uid: string, match: number):
     await deps.kv.zIncrBy(keys.weekBoard(isoWeek(deps.now())), cue.authorId, match);
   } catch (e) {
     console.error('cuegiver points failed', e);
+  }
+}
+
+/** Journeys telemetry for a newly placed dot; never fails the guess. */
+async function track(deps: Deps, e: DotEvent): Promise<void> {
+  if (!deps.telemetry) return;
+  try {
+    await deps.telemetry.dotPlaced(e);
+  } catch (err) {
+    console.error('journey telemetry failed', err);
   }
 }
 
@@ -85,6 +95,7 @@ export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessR
   const saved = await saveProgress(deps, dc, uid, slots);
   const res = saved.slots[slot];
   if (!res) throw new Error(`slot ${slot} of day ${dc.n} did not resolve for ${uid}`);
+  if (placed) await track(deps, { day: dc.n, uid, slot, total: saved.done ? saved.total : null });
   const [st, pct] = await Promise.all([streak(deps.kv, uid, dc.today), dayPercentile(deps, dc, uid, saved)]);
   return { result: res, crowd: view.snap, total: saved.done ? saved.total : null, percentile: pct, streak: st };
 }

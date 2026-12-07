@@ -42,4 +42,10 @@ export type RedditPort = {
 
 export type RealtimePort = { send(channel: string, msg: unknown): Promise<void> };
 
-export type Deps = { kv: Kv; reddit: RedditPort; realtime: RealtimePort; ctx: () => Ctx; now: () => number };
+/** A palette dot that was newly placed (never a replay). `total` is set when it completed the day. */
+export type DotEvent = { day: number; uid: string; slot: number; total: number | null };
+
+/** Play telemetry (Devvit Journeys in production). Optional, and its failures never fail a request. */
+export type TelemetryPort = { dotPlaced(e: DotEvent): Promise<void> };
+
+export type Deps = { kv: Kv; reddit: RedditPort; realtime: RealtimePort; ctx: () => Ctx; now: () => number; telemetry?: TelemetryPort };

@@ -22,8 +22,51 @@
   "permissions": {
     "redis": true,
     "realtime": true,
+    "journeys": true,
     "reddit": {
       "asUser": ["SUBMIT_COMMENT", "SUBSCRIBE_TO_SUBREDDIT"]
+    }
+  },
+  "scheduler": {
+    "tasks": {
+      "daily": {
+        "endpoint": "/internal/scheduler/daily",
+        "cron": "0 0 * * *"
+      }
+    }
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onPostDelete": "/internal/triggers/on-post-delete"
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Stipple: post today's palette",
+        "description": "Posts today's palette now if it isn't up yet (it normally posts at 00:00 UTC).",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/post-now"
+      }
+    ]
+  },
+  "settings": {
+    "subreddit": {
+      "minPlays": {
+        "type": "number",
+        "label": "Fresh-round dots a community cue needs before it can be featured",
+        "defaultValue": 5
+      },
+      "requireApproval": {
+        "type": "boolean",
+        "label": "Feature community cues only after a moderator approves them",
+        "defaultValue": false
+      },
+      "flagLimit": {
+        "type": "number",
+        "label": "Flags that pull a community cue from the fresh round for review",
+        "defaultValue": 3
+      }
     }
   },
   "scripts": {
