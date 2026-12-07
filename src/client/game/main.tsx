@@ -1,3 +1,4 @@
+import '../styles/fonts.css';
 import '../styles/tokens.css';
 import '../styles/game.css';
 import { createRoot } from 'react-dom/client';

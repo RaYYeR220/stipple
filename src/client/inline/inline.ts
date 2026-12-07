@@ -1,3 +1,4 @@
+import '../styles/fonts-inline.css';
 import '../styles/tokens.css';
 import '../styles/inline.css';
 import type { CardResponse } from '../../shared/types';

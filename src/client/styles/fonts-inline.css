@@ -1,0 +1,35 @@
+/*
+ * The feed card's faces (SIL OFL 1.1, licences in ../fonts). The card sets only its wordmark and
+ * numerals in Fraunces, so it carries a static cut (opsz 72, weight 500) holding just those glyphs;
+ * the body is Figtree, preloaded by splash.html.
+ */
+@font-face {
+  font-family: 'Fraunces Display';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/Fraunces-Display.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('../fonts/Figtree-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica');
+  size-adjust: 101.52%;
+  ascent-override: 93.58%;
+  descent-override: 24.63%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Fraunces Display Fallback';
+  src: local('Georgia');
+  size-adjust: 97.94%;
+  ascent-override: 99.85%;
+  descent-override: 26.04%;
+  line-gap-override: 0%;
+}

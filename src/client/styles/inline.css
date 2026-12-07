@@ -1,5 +1,8 @@
 /* The inline feed card: fits 288-880 px wide and at most 512 px tall, no scroll, taps only. */
 
+:root {
+  --r-m: 4px;
+}
 html,
 body {
   height: 100%;

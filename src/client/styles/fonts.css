@@ -1,0 +1,51 @@
+/*
+ * Self-hosted faces (both SIL OFL 1.1, licences in ../fonts). Latin subsets.
+ * Fraunces: display (opsz 72, weight 500) and the italic used for colour names.
+ * Figtree: body and controls.
+ * The fallbacks are metric-matched (size and vertical metrics), so the swap moves nothing.
+ */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('../fonts/Fraunces-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/Fraunces-Italic-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('../fonts/Figtree-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree Fallback';
+  src: local('Arial'), local('ArialMT'), local('Helvetica');
+  size-adjust: 101.52%;
+  ascent-override: 93.58%;
+  descent-override: 24.63%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Fraunces Fallback';
+  src: local('Georgia');
+  size-adjust: 109.98%;
+  ascent-override: 88.93%;
+  descent-override: 23.19%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Fraunces Display Fallback';
+  src: local('Georgia');
+  size-adjust: 97.94%;
+  ascent-override: 99.85%;
+  descent-override: 26.04%;
+  line-gap-override: 0%;
+}

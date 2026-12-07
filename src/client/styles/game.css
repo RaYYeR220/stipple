@@ -5,6 +5,11 @@
   --loupe-bg: #121110;
   --loupe-fg: #f4f3ef;
   --loupe-d: 88px;
+  --bar-h: 48px;
+  --dock-h: 200px;
+  --side-w: 320px;
+  --r-s: 3px;
+  --r-m: 4px;
 }
 
 html,
