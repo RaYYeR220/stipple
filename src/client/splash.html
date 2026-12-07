@@ -1,15 +1,26 @@
 <!doctype html>
-<html lang="en" class="h-full">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Stipple</title>
   </head>
-  <body class="h-full">
-    <div id="root" class="h-full"></div>
-    <script type="module" src="splash.tsx"></script>
+  <body class="inline">
+    <main class="card" id="card" aria-labelledby="wordmark">
+      <header class="card-head">
+        <h1 class="wordmark" id="wordmark">Stipple</h1>
+        <p class="card-day" id="day">&nbsp;</p>
+      </header>
+      <div class="card-field" aria-hidden="true"><div class="pan" id="pan"></div></div>
+      <div class="card-row">
+        <ol class="slots" id="slots" aria-label="Today's five cues"></ol>
+        <div class="card-foot">
+          <p class="card-status" id="status" aria-live="polite">&nbsp;</p>
+          <button class="btn btn-primary card-play" id="play" type="button" disabled>Play</button>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./inline/inline.ts"></script>
   </body>
 </html>

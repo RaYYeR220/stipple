@@ -1,0 +1,155 @@
+/* The inline feed card: fits 288-880 px wide and at most 512 px tall, no scroll, taps only. */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.card {
+  display: grid;
+  grid-template-rows: auto minmax(40px, 1fr) auto;
+  gap: var(--s-3);
+  height: 100vh;
+  height: 100dvh;
+  max-height: 512px;
+  padding: var(--s-4);
+  touch-action: pan-y;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--s-3);
+  row-gap: 2px;
+  min-width: 0;
+}
+.wordmark {
+  margin: 0;
+  font-size: var(--fs-wordmark);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.05em;
+  line-height: 0.95;
+}
+.card-day {
+  margin: 0;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* The bare field, panning slowly: the one idle loop, inline only. */
+.card-field {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.card-field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--hair);
+  pointer-events: none;
+}
+.pan {
+  position: absolute;
+  inset: 0;
+}
+.pan-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  animation: stipple-pan 140s linear infinite;
+  will-change: transform;
+}
+.pan.is-paused .pan-strip {
+  animation-play-state: paused;
+}
+@keyframes stipple-pan {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pan-strip {
+    animation: none;
+  }
+}
+
+.card-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border: 1px solid var(--hair-strong);
+  border-radius: var(--r-m);
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.slot.is-filled {
+  border-color: transparent;
+}
+.card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.card-status {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.card-status .line {
+  display: block;
+}
+.card-status b {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.card-play {
+  flex: none;
+  min-width: 112px;
+}
+
+@media (min-width: 560px) {
+  .card {
+    padding: var(--s-5) var(--s-6);
+  }
+  .card-row {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--s-6);
+  }
+  .slots {
+    flex: 0 1 340px;
+  }
+  .slot {
+    height: 44px;
+  }
+  .card-foot {
+    flex: 1;
+  }
+}
