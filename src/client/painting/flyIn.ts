@@ -43,7 +43,7 @@ export function flyIn(
         { transform: `translate(${a.left + a.width / 2}px, ${a.top + a.height / 2}px) scale(1)` },
         { transform: `translate(${tx}px, ${ty}px) scale(0.85)` },
       ],
-      { duration: FLY_MS, delay: k * FLY_STAGGER_MS, easing: FLY_EASE, fill: 'forwards' },
+      { duration: FLY_MS, delay: k * FLY_STAGGER_MS, easing: FLY_EASE, fill: 'both' },
     );
     anims.push(anim);
     anim.onfinish = () => {

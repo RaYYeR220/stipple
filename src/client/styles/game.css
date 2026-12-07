@@ -301,7 +301,8 @@ body,
   display: inline-flex;
 }
 .cue-tools .btn-quiet {
-  min-height: 32px;
+  min-height: var(--tap-s);
+  margin: -11px 0;
   padding: 0;
   text-decoration: underline;
   text-decoration-color: var(--hair-strong);
@@ -924,6 +925,10 @@ body,
   overflow: hidden;
   border-radius: inherit;
 }
+.atlas-text,
+.atlas-pin {
+  transition: opacity var(--dur) linear;
+}
 .atlas-word {
   position: absolute;
   left: 0;
@@ -945,7 +950,7 @@ body,
 .atlas-word::before {
   content: '';
   position: absolute;
-  inset: -8px -4px;
+  inset: -11px -4px;
 }
 .atlas-text {
   display: block;
@@ -970,8 +975,11 @@ body,
     0 0 0 1.5px #fff,
     0 0 0 2.5px rgba(18, 17, 16, 0.35);
 }
-.atlas-labels.has-sel .atlas-word:not(.is-sel) {
-  opacity: 0.25;
+.atlas-labels.has-sel .atlas-word:not(.is-sel) .atlas-text {
+  opacity: 0.16;
+}
+.atlas-labels.has-sel .atlas-word:not(.is-sel) .atlas-pin {
+  opacity: 0.4;
 }
 .atlas-word.is-sel {
   z-index: 1;
@@ -986,7 +994,7 @@ body,
   box-shadow: 0 0 0 1px var(--hair-strong);
 }
 /* While the field shows (a peek), labels sit on the field: keep their pills, drop the dimming. */
-.field.is-peeking .atlas-labels.has-sel .atlas-word:not(.is-sel) {
+.field.is-peeking .atlas-labels.has-sel .atlas-word:not(.is-sel) .atlas-text {
   opacity: 0.6;
 }
 .atlas-sheet {
