@@ -1,0 +1,241 @@
+/*
+ * Stipple design tokens. Every colour, size, radius and timing the chrome uses lives here, so a
+ * restyle is mostly a change of these values. The field's own colours never come from here.
+ */
+:root {
+  color-scheme: light;
+
+  /* Ground and ink: near-neutral, so the chrome never tints the colours being judged. */
+  --ground: #f4f3ef;
+  --surface: #f4f3ef;
+  --ink: #121110;
+  --ink-2: rgba(18, 17, 16, 0.66);
+  --ink-3: rgba(18, 17, 16, 0.46);
+  --hair: rgba(18, 17, 16, 0.1);
+  --hair-strong: rgba(18, 17, 16, 0.22);
+  --on-ink: #f4f3ef;
+  --danger: #8a2a1c;
+  --focus: #121110;
+
+  /* Marks drawn over the field (also used by canvas code). */
+  --mark-ink: rgba(18, 17, 16, 0.6);
+  --mark-white: rgba(255, 255, 255, 0.7);
+
+  /* Type: one sans from the system stack. */
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-s: 13px;
+  --fs-m: 15px;
+  --fs-l: 17px;
+  --fs-xl: 22px;
+  --fs-cue: clamp(30px, 9vw, 44px);
+  --fs-total: clamp(72px, 22vw, 96px);
+  --fs-wordmark: clamp(36px, 7vw, 64px);
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 600;
+  --track-display: -0.04em;
+  --track-tight: -0.015em;
+  --lh-tight: 1.05;
+  --lh-body: 1.4;
+
+  /* Space. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --gutter: 14px;
+
+  /* Shape: one sharp radius identity; circles for dots and the loupe. */
+  --r-s: 3px;
+  --r-m: 4px;
+  --tap: 48px;
+  --tap-s: 44px;
+
+  /* Layout. */
+  --bar-h: 48px;
+  --dock-h: 200px;
+  --cue-h: 118px;
+  --side-w: 320px;
+
+  /* Motion. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 220ms;
+  --dur-slow: 480ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #121110;
+    --surface: #121110;
+    --ink: #f4f3ef;
+    --ink-2: rgba(244, 243, 239, 0.68);
+    --ink-3: rgba(244, 243, 239, 0.46);
+    --hair: rgba(244, 243, 239, 0.12);
+    --hair-strong: rgba(244, 243, 239, 0.26);
+    --on-ink: #121110;
+    --danger: #f0a090;
+    --focus: #f4f3ef;
+  }
+}
+
+/* ---- base ---- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: var(--fs-m);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  font-feature-settings: 'tnum' 1;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- buttons ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--tap);
+  padding: 0 var(--s-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-m);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-tight);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--dur-fast) linear,
+    color var(--dur-fast) linear,
+    border-color var(--dur-fast) linear,
+    opacity var(--dur-fast) linear;
+}
+.btn:disabled {
+  cursor: default;
+}
+.btn-primary {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.btn-primary:disabled {
+  background: transparent;
+  color: var(--ink-3);
+  border-color: var(--hair-strong);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--hair-strong);
+}
+.btn-secondary:disabled {
+  color: var(--ink-3);
+}
+.btn-quiet {
+  min-height: var(--tap-s);
+  padding: 0 var(--s-3);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: var(--fw-regular);
+}
+.btn-quiet:hover {
+  color: var(--ink);
+}
+.btn-block {
+  width: 100%;
+}
+.btn-small {
+  min-height: var(--tap-s);
+  font-size: var(--fs-s);
+  padding: 0 var(--s-4);
+}
+
+/* ---- swatches ---- */
+.sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: -1px;
+  margin-right: 6px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+.sw-target {
+  box-shadow:
+    0 0 0 1.5px var(--ground),
+    0 0 0 2.5px var(--ink);
+}
+
+/* ---- toast (outside Reddit; Reddit shows its own) ---- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--s-6) + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  width: max-content;
+  max-width: min(92vw, 420px);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-m);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-s);
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

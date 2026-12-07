@@ -28,7 +28,8 @@ export default defineConfig(({ command }) =>
         server: {
           port: 5173,
           strictPort: true,
-          proxy: { '/api': DEV_API, '/__dev': DEV_API },
+          // Trailing slashes: a bare '/api' prefix would also swallow the client module /api.ts.
+          proxy: { '/api/': DEV_API, '/__dev/': DEV_API },
         },
       },
 );
