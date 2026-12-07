@@ -172,6 +172,10 @@ export function Round(props: RoundProps) {
 
   return (
     <div className="round" data-phase={phase}>
+      {/* The one live region of a round: the dot while placing, then the score once it shows. */}
+      <p className="sr-only" aria-live="polite">
+        {revealing ? (scoreIn && result ? revealSpeech(result, crowd, props.scope) : '') : announce}
+      </p>
       <section className="cue" aria-label="Cue">
         <h2 className="cue-word display" style={wordStyle}>
           {cue.text}
@@ -204,9 +208,6 @@ export function Round(props: RoundProps) {
         <div className="read">
           <div className={`read-place${placing || (!scoreIn && !prefilled) ? '' : ' hide'}`} aria-hidden={!placing}>
             <PlaceReadout cue={cue} hint={props.hint === true} dot={yourDot} preview={placing ? preview : null} locked={!placing} />
-            <span className="sr-only" aria-live="polite">
-              {announce}
-            </span>
             {error && placing ? (
               <p className="error" role="alert">
                 {error}
@@ -220,8 +221,13 @@ export function Round(props: RoundProps) {
           ) : null}
         </div>
         {placing ? (
-          <button type="button" className="btn btn-primary act lock" disabled={!dot || phase === 'locking'} onClick={() => void lockIn()}>
-            {phase === 'locking' ? 'Locking in…' : canPlay ? 'Lock in' : 'Log in to lock in'}
+          <button
+            type="button"
+            className={`btn ${dot ? 'btn-primary' : 'btn-secondary'} act lock`}
+            disabled={!dot || phase === 'locking'}
+            onClick={() => void lockIn()}
+          >
+            {phase === 'locking' ? 'Locking in…' : !dot ? 'Drop a dot first' : canPlay ? 'Lock in' : 'Log in to lock in'}
           </button>
         ) : (
           <button type="button" className="btn btn-primary act next" onClick={props.onNext}>
@@ -279,7 +285,7 @@ function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: str
   const rank = crowd ? standing(result.percentile, crowd.n, p.scope) : null;
   const pct = Math.round(useCountUp(result.match, !author));
   return (
-    <div aria-live="polite">
+    <div>
       {author ? (
         <>
           <p className="pct-alt display">Your cue</p>
@@ -317,6 +323,15 @@ function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: str
       {p.error ? <p className="error">{p.error}</p> : null}
     </div>
   );
+}
+
+/** What the live region says when a reveal's score shows. */
+function revealSpeech(result: SlotResult, crowd: CrowdSnapshot | null, scope: string): string {
+  const names = `Target ${nameColour(result.target)}${result.guess ? `, yours ${nameColour(result.guess)}` : ''}.`;
+  const split = crowd?.split ? ` ${splitCaption(crowd.split)}.` : '';
+  if (result.via === 'author') return `Your cue. The crowd averaged ${result.match}%, and that is your score for this slot. ${names}${split}`;
+  const rank = crowd ? standing(result.percentile, crowd.n, scope) : null;
+  return `${result.match}% match. ${rank ? `${curly(rank)}.` : crowd ? `${curly(FIRST_DOTS)}.` : ''} ${names}${split}`;
 }
 
 /** Straight apostrophes from shared copy, set as typographic ones. */

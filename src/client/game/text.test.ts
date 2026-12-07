@@ -40,10 +40,15 @@ describe('result copy', () => {
   });
 
   it('words the result line honestly', () => {
-    expect(resultLine(81)).toBe('closer than 81% of today’s players');
-    expect(resultLine(null)).toBe('one of the first to finish today');
-    expect(resultLine(0)).toBe('the crowd read today better than you did');
-    expect(resultLine(100)).toBe('closer than everyone today so far');
+    expect(resultLine(81, 300)).toBe('closer than 81% of today’s players');
+    expect(resultLine(null, 300)).toBe('one of the first to finish today');
+    expect(resultLine(100, 480)).toBe('closer than everyone today so far');
+    // nobody did worse: warm copy keyed to the score, never a ranking
+    expect(resultLine(0, 430)).toBe('a sharp eye today');
+    expect(resultLine(0, 400)).toBe('a sharp eye today');
+    expect(resultLine(0, 310)).toBe('a solid read');
+    expect(resultLine(0, 250)).toBe('a solid read');
+    expect(resultLine(0, 59)).toBe('a hard set — tomorrow’s five are new');
   });
 });
 

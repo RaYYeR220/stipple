@@ -125,7 +125,7 @@ function mountArt(p: PaintingResponse | null): void {
     return;
   }
   const painting = new Painting(art, { reduced: reducedMotion, onProgress: (k) => renderNum(k) });
-  painting.setPoints(p.points);
+  painting.setPoints(p.points, p.mine ?? []);
   painting.setMine(p.mine);
   art.setAttribute('aria-label', `The community painting: ${plural(p.dots, 'dot')} from ${plural(p.days, 'day')}, ${pctShort(p.coverage)} of the field`);
 }

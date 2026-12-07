@@ -440,6 +440,19 @@ body,
   line-height: 1.45;
   color: var(--ink-2);
 }
+.cap,
+.split,
+.hl,
+.nm.is-empty,
+.names,
+.note,
+.r-of,
+.pal-names,
+.give-sub,
+.atlas-intro,
+.notice p {
+  text-wrap: balance;
+}
 .split {
   margin: 6px 0 0;
   font-family: var(--serif);
@@ -464,6 +477,10 @@ body,
   min-height: 52px;
   padding: 0 30px;
   font-size: 16px;
+}
+.act.btn-secondary:disabled {
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--hair-strong);
 }
 .act small {
   margin-left: 2px;
@@ -852,8 +869,12 @@ body,
 .cue-input:focus {
   box-shadow: inset 0 -2px 0 var(--ink);
 }
+.text-input::placeholder {
+  color: var(--ink-2);
+}
+/* 34 px (large text): 3.4:1 on the ground. */
 .cue-input::placeholder {
-  color: var(--ink-3);
+  color: rgba(18, 17, 16, 0.5);
 }
 .give .hint,
 .give .error,
@@ -903,10 +924,8 @@ body,
 }
 .atlas-paint {
   position: absolute;
-  inset: 0;
+  inset: -4px;
   z-index: 0;
-  overflow: hidden;
-  border-radius: inherit;
   transition: opacity var(--dur-slow) var(--ease);
 }
 .atlas-paint.is-dim {

@@ -165,7 +165,10 @@ export function App() {
               {screen === 'result' ? <SoundToggle /> : null}
             </>
           ) : (
-            modLink
+            <>
+              {modLink}
+              {screen === 'fresh' ? <SoundToggle /> : null}
+            </>
           )
         }
       />

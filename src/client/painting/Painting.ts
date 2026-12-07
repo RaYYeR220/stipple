@@ -21,21 +21,31 @@ export type PaintingOptions = {
   entrance?: boolean;
   /** After the entrance, the newest dots arrive one by one (default); false puts them in the entrance. */
   arrivals?: boolean;
-  /** Inset the dots by their radius top and bottom (default), so none is clipped; false maps y exactly. */
-  pad?: boolean;
+  /**
+   * Fit the band's height to where the dots are (default): their lightness range, with a margin and
+   * at least 0.35 of the field, mapped to the full height. Hue always spans the full width.
+   */
+  fit?: boolean;
+  /**
+   * The host overhangs the area the field maps to by this many px on every side, so dots at the
+   * edges are drawn whole and still line up exactly with marks drawn over the same area.
+   */
+  bleed?: number;
   /** Share (0..1) of the older dots drawn so far, for a count-up beside the painting. */
   onProgress?: (k: number) => void;
 };
 
-type Dot = { x: number; y: number; fill: string; layer: number };
+type Dot = { x: number; y: number; fill: string; layer: number; size: number };
 type Ripple = { x: number; y: number; t: number };
 
-const LAYERS = 4;
+const LAYERS = 2;
 const ENTRANCE_MS = 900;
 const ARRIVAL_GAP_MS = 250;
 const ARRIVAL_MS = 300;
 const RIPPLE_MS = 400;
-const MAX_DPR = 2;
+const MAX_DPR = 1.5;
+/** Per-dot size spread around the radius (deterministic), so the dots read as stipple, not confetti. */
+const SIZE_SPREAD = 0.3;
 const INK = '18,17,16';
 
 const easeOut = (k: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
@@ -54,10 +64,34 @@ export function arrivals(n: number): number {
   return Math.min(n, Math.max(Math.min(n, 6), Math.min(40, Math.round(n * 0.1))));
 }
 
-/** Dot radius: 2-3 px (4-6 px discs), larger when there are few dots for the area. */
+/** Dot radius: 2.2 px for a dense painting up to 3.2 px when there are very few dots for the area. */
 export function dotRadius(w: number, h: number, n: number): number {
-  const r = Math.sqrt((w * h) / Math.max(1, n)) * 0.3;
-  return Math.min(3, Math.max(2, r));
+  const spacing = Math.sqrt((w * h) / Math.max(1, n));
+  return 2.2 + Math.min(1, Math.max(0, (spacing - 6) / 40));
+}
+
+/**
+ * The lightness range the band shows: where the dots are, with a margin, at least `minSpan` of the
+ * field, inside 0..1. Nobody places dots in rows nobody reads, so a fixed full range leaves them empty.
+ */
+export function fitRange(ys: readonly number[], margin = 0.05, minSpan = 0.35): [number, number] {
+  if (ys.length === 0) return [0, 1];
+  let lo = Math.min(...ys) - margin;
+  let hi = Math.max(...ys) + margin;
+  if (hi - lo < minSpan) {
+    const mid = (lo + hi) / 2;
+    lo = mid - minSpan / 2;
+    hi = mid + minSpan / 2;
+  }
+  if (lo < 0) {
+    hi = Math.min(1, hi - lo);
+    lo = 0;
+  }
+  if (hi > 1) {
+    lo = Math.max(0, lo - (hi - 1));
+    hi = 1;
+  }
+  return [lo, hi];
 }
 
 export class Painting {
@@ -67,6 +101,7 @@ export class Painting {
   private h = 0;
   private dpr = 1;
   private r = 2;
+  private range: [number, number] = [0, 1];
   private dots: Dot[] = [];
   private mine: Pt[] = [];
   private landed: Pt[] = [];
@@ -103,9 +138,19 @@ export class Painting {
     this.stopWatch = watchVisible(host, (on) => this.visible(on));
   }
 
-  /** Every dot, oldest first. Replaces what was there and restarts the entrance. */
-  setPoints(points: readonly Pt[]): void {
-    this.dots = points.map((p, i) => ({ x: p.x, y: p.y, fill: lutCss(p.x, p.y), layer: Math.floor(hash01(i) * LAYERS) }));
+  /**
+   * Every dot, oldest first. Replaces what was there and restarts the entrance. `include` are points
+   * that will be drawn too (the player's own) and must fall inside the fitted range.
+   */
+  setPoints(points: readonly Pt[], include: readonly Pt[] = []): void {
+    this.dots = points.map((p, i) => ({
+      x: p.x,
+      y: p.y,
+      fill: lutCss(p.x, p.y),
+      layer: Math.floor(hash01(i) * LAYERS),
+      size: 1 - SIZE_SPREAD / 2 + SIZE_SPREAD * hash01(i * 7 + 3),
+    }));
+    this.range = this.opts.fit === false ? [0, 1] : fitRange([...points, ...include].map((p) => p.y));
     this.tailFrom = this.dots.length - (this.opts.arrivals === false ? 0 : arrivals(this.dots.length));
     this.stamped = 0;
     this.elapsed = -1;
@@ -147,12 +192,14 @@ export class Painting {
   // ---- layout and time
 
   private px(x: number): number {
-    return x * this.w;
+    const b = this.opts.bleed ?? 0;
+    return b + x * Math.max(0, this.w - 2 * b);
   }
 
   private py(y: number): number {
-    const pad = this.opts.pad === false ? 0 : this.r + 1;
-    return pad + y * Math.max(0, this.h - 2 * pad);
+    const inset = this.opts.bleed ?? this.r * (1 + SIZE_SPREAD / 2) + 1;
+    const [lo, hi] = this.range;
+    return inset + ((y - lo) / Math.max(1e-6, hi - lo)) * Math.max(0, this.h - 2 * inset);
   }
 
   private layout(): void {
@@ -233,7 +280,7 @@ export class Painting {
     for (let k = this.stamped; k < end; k++) {
       const d = this.dots[k]!;
       const ctx = ctxs[d.layer];
-      if (ctx) this.disc(ctx, d.x, d.y, this.r, d.fill);
+      if (ctx) this.disc(ctx, d.x, d.y, this.r * d.size, d.fill);
     }
     this.stamped = end;
   }
@@ -242,8 +289,10 @@ export class Painting {
   private disc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string): void {
     const X = this.px(x);
     const Y = this.py(y);
+    const b = this.opts.bleed ?? 0;
+    const span = this.w - 2 * b;
     ctx.fillStyle = fill;
-    for (const dx of X < r ? [0, this.w] : X > this.w - r ? [0, -this.w] : [0]) {
+    for (const dx of X - b < r ? [0, span] : X > b + span - r ? [0, -span] : [0]) {
       ctx.beginPath();
       ctx.arc(X + dx, Y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -303,7 +352,7 @@ export class Painting {
         if (a <= 0) continue;
         const d = this.dots[k]!;
         ctx.globalAlpha = a;
-        this.disc(ctx, d.x, d.y, this.r * (0.6 + 0.4 * a), d.fill);
+        this.disc(ctx, d.x, d.y, this.r * d.size * (0.6 + 0.4 * a), d.fill);
         ctx.globalAlpha = a * (1 - a);
         ctx.lineWidth = 1;
         ctx.strokeStyle = `rgba(${INK},.6)`;

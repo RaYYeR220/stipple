@@ -10,7 +10,7 @@ import { coverageGain, pctFine } from '../../painting/coverage';
 import { flyIn } from '../../painting/flyIn';
 import { reducedMotion, store, subredditName, toast } from '../../platform';
 import type { View } from '../App';
-import { useCountUp } from '../hooks';
+import { useAfter, useCountUp } from '../hooks';
 import { fmt, plural, resultLine, streakText } from '../text';
 import { Cloud } from './Cloud';
 
@@ -27,6 +27,8 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
   const results = useMemo(() => today.results.filter((r): r is SlotResult => r !== null), [today]);
   const total = today.total ?? results.reduce((s, r) => s + r.match, 0);
   const shownTotal = Math.round(useCountUp(total, true, 700));
+  // Written into the live region just after mount, so it is announced (a region born full is not).
+  const announce = useAfter(true, 400);
   const [sel, setSel] = useState(0);
   const [crowds, setCrowds] = useState<(CrowdSnapshot | null)[]>(() => results.map(() => null));
   const [share, setShare] = useState<'idle' | 'busy' | 'done' | 'closed'>(() => (store.get(`shared:${today.day}`) ? 'done' : 'idle'));
@@ -117,10 +119,10 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
           {shownTotal}
         </p>
         <p className="sr-only" aria-live="polite">
-          {total} out of 500 today
+          {announce ? `${total} out of 500 today, ${resultLine(today.percentile, total)}.` : ''}
         </p>
         <p className="r-of">
-          of 500 · <ResultLine percentile={today.percentile} />
+          of 500 · <ResultLine percentile={today.percentile} total={total} />
         </p>
         <p className="streak">
           <i aria-hidden="true" />
@@ -195,8 +197,8 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
   );
 }
 
-function ResultLine({ percentile }: { percentile: number | null }) {
-  const text = resultLine(percentile);
+function ResultLine({ percentile, total }: { percentile: number | null; total: number }) {
+  const text = resultLine(percentile, total);
   const m = /^(closer than )(\d+%)(.*)$/.exec(text);
   return m ? (
     <>
@@ -265,7 +267,7 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
         );
       },
     });
-    painting.setPoints(paint.points);
+    painting.setPoints(paint.points, mine);
     return () => {
       clearTimeout(timer);
       cancelFly();

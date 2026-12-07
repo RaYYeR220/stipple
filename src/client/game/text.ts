@@ -41,10 +41,17 @@ export function dayStanding(percentile: number | null): string {
   return `Better than ${percentile}% of today's players`;
 }
 
-/** The line under the result's total: "closer than 81% of today’s players". */
-export function resultLine(percentile: number | null): string {
+/**
+ * The line under the result's total: "closer than 81% of today’s players". When nobody did worse,
+ * a warm word keyed to the score instead of a ranking.
+ */
+export function resultLine(percentile: number | null, total: number): string {
   if (percentile === null) return 'one of the first to finish today';
-  if (percentile <= 0) return 'the crowd read today better than you did';
+  if (percentile <= 0) {
+    if (total >= 400) return 'a sharp eye today';
+    if (total >= 250) return 'a solid read';
+    return 'a hard set — tomorrow’s five are new';
+  }
   if (percentile >= 100) return 'closer than everyone today so far';
   return `closer than ${percentile}% of today’s players`;
 }

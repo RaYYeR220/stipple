@@ -10,20 +10,11 @@
   pointer-events: none;
 }
 .paint-layer {
-  animation: paint-shimmer 6.4s ease-in-out infinite alternate;
-  will-change: opacity;
+  animation: paint-shimmer 7.4s ease-in-out infinite alternate;
 }
 .paint-layer-1 {
-  animation-duration: 8.2s;
-  animation-delay: -2.9s;
-}
-.paint-layer-2 {
   animation-duration: 10.6s;
-  animation-delay: -6.1s;
-}
-.paint-layer-3 {
-  animation-duration: 12.8s;
-  animation-delay: -4.4s;
+  animation-delay: -4.3s;
 }
 .paint-layer.is-paused {
   animation-play-state: paused;

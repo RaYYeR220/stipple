@@ -4,7 +4,8 @@ import { store } from './platform';
  * Small synthesized ticks for the game (no audio files): a dot dropped, a dot locked in, the
  * crowd's patter as it lands, your dots landing in the painting. Quiet by design.
  *
- * Nothing plays before a gesture (the first sound comes from a tap or a key), the context is
+ * Nothing plays before the player's first tap or key in the page (until then every call is a no-op;
+ * a game opened straight onto a finished day stays silent), the context is
  * suspended while the page is hidden, and the player can mute it from the bar (remembered). The
  * feed card never makes a sound.
  */
@@ -13,7 +14,19 @@ type Kind = 'drop' | 'lock' | 'land';
 
 let ctx: AudioContext | null = null;
 let muted = store.get('sound') === 'off';
+/** Nothing sounds until the player has touched or typed in this page (a gesture of their own). */
+let armed = false;
 const listeners = new Set<(muted: boolean) => void>();
+
+if (typeof window !== 'undefined') {
+  const arm = () => {
+    armed = true;
+    window.removeEventListener('pointerdown', arm, true);
+    window.removeEventListener('keydown', arm, true);
+  };
+  window.addEventListener('pointerdown', arm, true);
+  window.addEventListener('keydown', arm, true);
+}
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
@@ -24,7 +37,7 @@ if (typeof document !== 'undefined') {
 }
 
 function audio(): AudioContext | null {
-  if (muted || document.hidden) return null;
+  if (!armed || muted || document.hidden) return null;
   if (!ctx) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;

@@ -48,7 +48,9 @@ export function Atlas() {
       .painting()
       .then((p) => {
         if (!live || p.points.length === 0) return;
-        painting = new Painting(host, { reduced: reducedMotion, arrivals: false, pad: false });
+        // Exact field mapping (the words and the selected crowd sit on it), drawn with a 4 px overhang so
+        // dots at the plate's edges stay whole.
+        painting = new Painting(host, { reduced: reducedMotion, arrivals: false, fit: false, bleed: 4 });
         painting.setPoints(p.points);
       })
       .catch(() => {

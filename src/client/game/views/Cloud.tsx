@@ -2,16 +2,16 @@ import { useEffect, useRef } from 'react';
 import { wrapX } from '../../../shared/field';
 import type { Pt } from '../../../shared/field';
 import { lutCss } from '../../painting/lut';
+import { cloudFrame } from '../cloudFrame';
 
-/** Horizontal share of the field a cloud shows around its target. */
-const SPAN_X = 0.36;
+/** Vertical stretch of a cloud relative to its hue span (the field is wider than it is tall). */
+const ASPECT = 1.6;
 
 const delta = (a: number, b: number) => wrapX(a - b + 0.5) - 0.5;
 
 /**
- * One cue's crowd as a small cloud around its target: the dots (windows onto the field), the
- * target with its double ring, and the player's dot ringed in white (pinned to the edge when it
- * landed outside the window).
+ * One cue's crowd as a small cloud: the dots (windows onto the field), the target with its double
+ * ring, and the player's dot ringed in white, all inside one frame fitted to them.
  */
 export function Cloud({ target, guess, crowd }: { target: Pt; guess: Pt | null; crowd: Pt[] | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -29,8 +29,11 @@ export function Cloud({ target, guess, crowd }: { target: Pt; guess: Pt | null; 
       const ctx = cv.getContext('2d');
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const sy = SPAN_X * (h / w) * 1.6;
-      const map = (p: Pt): [number, number] => [w / 2 + (delta(p.x, target.x) / SPAN_X) * w, h / 2 + ((p.y - target.y) / sy) * h];
+      const f = cloudFrame(target, guess, crowd ?? [], (h / w) * ASPECT);
+      const map = (p: Pt): [number, number] => [
+        w / 2 + ((delta(p.x, target.x) - f.cx) / f.sx) * w,
+        h / 2 + ((p.y - target.y - f.cy) / f.sy) * h,
+      ];
       for (const p of crowd ?? []) {
         const [x, y] = map(p);
         ctx.fillStyle = lutCss(p.x, p.y);
@@ -53,9 +56,7 @@ export function Cloud({ target, guess, crowd }: { target: Pt; guess: Pt | null; 
       ctx.arc(tx, ty, 5.6, 0, Math.PI * 2);
       ctx.stroke();
       if (guess) {
-        const [gx, gy] = map(guess);
-        const x = Math.min(w - 5, Math.max(5, gx));
-        const y = Math.min(h - 5, Math.max(5, gy));
+        const [x, y] = map(guess);
         ctx.fillStyle = lutCss(guess.x, guess.y);
         ctx.beginPath();
         ctx.arc(x, y, 3, 0, Math.PI * 2);
