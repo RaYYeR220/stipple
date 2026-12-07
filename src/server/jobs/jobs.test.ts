@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { deltaE } from '../../shared/score';
 import type { Pt } from '../../shared/field';
@@ -82,6 +83,27 @@ describe('runDaily', () => {
     fail = false;
     expect(await runDaily(deps)).toEqual({ day: 1, created: true });
     expect(reddit.posts).toHaveLength(1);
+  });
+
+  it('a failed 00:00 run is caught up later the same day, and a finished day is left alone', async () => {
+    const { deps, reddit, kv, advance } = setup();
+    await onInstall(deps);
+    advance(DAY); // 00:00 of day 2
+    const orig = reddit.submitDailyPost.bind(reddit);
+    reddit.submitDailyPost = async () => {
+      throw new Error('reddit down');
+    };
+    await expect(runDaily(deps)).rejects.toThrow('reddit down');
+    expect((await getDay(kv, 2))?.postId).toBeUndefined();
+    reddit.submitDailyPost = orig;
+    advance(7 * 60_000); // the first catch-up run, 00:07
+    expect(await runDaily(deps)).toEqual({ day: 2, created: true });
+    expect(reddit.posts).toHaveLength(2);
+    expect(reddit.stickies).toHaveLength(2);
+    advance(60 * 60_000); // the next one, 01:07
+    expect(await runDaily(deps)).toEqual({ day: 2, created: false });
+    expect(reddit.posts).toHaveLength(2);
+    expect(reddit.stickies).toHaveLength(2);
   });
 
   it('onInstall keeps an existing epoch', async () => {
@@ -321,5 +343,15 @@ describe('pickCommunity', () => {
     for (const x of [0.1, 0.3, 0.5, 0.7, 0.9]) await pend(deps, { x, plays: 6, mean: 70 });
     expect(await pickCommunity(deps, 1)).toHaveLength(3);
     expect(await pickCommunity(deps, 1, 2)).toHaveLength(2);
+  });
+});
+
+describe('schedule', () => {
+  it('runs the daily job at 00:00 UTC and catches up every hour on the same endpoint', () => {
+    type Task = { endpoint: string; cron?: string };
+    const cfg = JSON.parse(readFileSync(new URL('../../../devvit.json', import.meta.url), 'utf8')) as { scheduler: { tasks: Record<string, Task> } };
+    const tasks = Object.values(cfg.scheduler.tasks);
+    expect(tasks.map((t) => t.endpoint)).toEqual(['/internal/scheduler/daily', '/internal/scheduler/daily']);
+    expect(tasks.map((t) => t.cron).sort()).toEqual(['0 0 * * *', '7 * * * *']);
   });
 });

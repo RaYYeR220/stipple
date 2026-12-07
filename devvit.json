@@ -32,6 +32,10 @@
       "daily": {
         "endpoint": "/internal/scheduler/daily",
         "cron": "0 0 * * *"
+      },
+      "daily-catchup": {
+        "endpoint": "/internal/scheduler/daily",
+        "cron": "7 * * * *"
       }
     }
   },

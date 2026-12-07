@@ -177,6 +177,8 @@ export async function assemblePalette(deps: Deps, n: number, src: readonly BankC
 /**
  * Two-phase: the palette and the day record are persisted before the post exists, then the post id
  * is recorded straight after it. A retry resumes from whichever step is missing and never posts twice.
+ * It runs at 00:00 UTC and again at minute 7 of every hour, so a failed run is retried the same day;
+ * once the day has its post and sticky, a run only reads the day record.
  */
 export async function runDaily(deps: Deps, src: readonly BankCue[] = bank): Promise<{ day: number; created: boolean }> {
   const epoch = await epochOf(deps);
