@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { fieldHex } from '../../../shared/field';
 import type { Pt } from '../../../shared/field';
 import { nameColour } from '../../../shared/namer';
+import { shareText } from '../../../shared/share';
 import type { CrowdSnapshot, PaintingResponse, SlotResult, TodayResponse } from '../../../shared/types';
 import { ApiError, api, errorText } from '../../api';
 import { sound } from '../../audio';
@@ -69,7 +70,7 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
       await api.share(today.day);
       store.set(`shared:${today.day}`, '1');
       setShare('done');
-      toast('Your palette is in the comments.');
+      toast('Your score is in the comments.');
     } catch (e) {
       // 409: the server won't take this share now (already shared, or the thread isn't up yet).
       // Its own message says which; the button stays off for this visit without claiming either.
@@ -112,6 +113,8 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
   const cur = results[sel];
   const curCue = today.cues[sel];
   const sub = subredditName();
+  const posted = shareText(today.day, total, results.map((r) => r.match));
+  const as = today.username ? ` as u/${today.username}` : '';
 
   return (
     <div className="result">
@@ -167,9 +170,16 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
         <button type="button" className="btn btn-primary btn-block act" onClick={() => go('give')}>
           Leave a cue for tomorrow
         </button>
-        <button type="button" className="btn btn-secondary btn-block" disabled={share !== 'idle'} onClick={() => void onShare()}>
-          {share === 'done' ? 'Shared to comments' : share === 'busy' ? 'Sharing…' : 'Share to comments'}
-        </button>
+        {/* Sharing posts a comment as the player: the button says so, and the exact text shows first. */}
+        <div className="share">
+          <p className="share-prev">
+            <span className="share-cap">Posts this reply to the pinned comment</span>
+            <span className="share-text">{posted}</span>
+          </p>
+          <button type="button" className="btn btn-secondary btn-block" disabled={share !== 'idle'} onClick={() => void onShare()}>
+            {share === 'done' ? `Posted${as}` : share === 'busy' ? 'Posting…' : `Post my score${as}`}
+          </button>
+        </div>
       </div>
 
       <div className="r-more">

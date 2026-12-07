@@ -1,14 +1,11 @@
+import { shareText } from '../../shared/share';
 import type { SlotResult } from '../../shared/types';
 import type { Deps } from '../ports';
 import { keys } from '../store/keys';
 import { HttpError } from './errors';
 import { loadDay, loadProgress } from './today';
 
-const band = (m: number) => (m >= 90 ? '🟩' : m >= 70 ? '🟨' : m >= 40 ? '🟧' : '🟥');
-
-export function shareText(n: number, total: number, matches: number[]): string {
-  return `Stipple #${n} · ${total}/500\n${matches.map(band).join('')}`;
-}
+export { shareText };
 
 /**
  * POST /api/share: the player's score as a reply to the day's sticky comment, as them, once per day.
