@@ -96,16 +96,14 @@ async function planPalette(deps: Deps, epoch: number, n: number, src: readonly B
   return { cues: taken().sort((a, b) => a.tier - b.tier), promoted, originals, bankUsed };
 }
 
-/** Persists a plan's cues and bookkeeping. On failure it undoes what it wrote, so a retry re-plans from a clean state. */
-async function commitPlan(deps: Deps, n: number, plan: Plan): Promise<void> {
-  try {
-    for (const c of plan.cues) {
-      await putCue(deps.kv, c);
-      await deps.kv.zAdd(keys.atlas, { member: c.id, score: n });
-    }
-    if (plan.promoted.length) await deps.kv.zRem(keys.poolPending, plan.promoted);
-    if (plan.bankUsed.length) await deps.kv.zAdd(keys.bankUsed, ...plan.bankUsed);
-  } catch (e) {
+/**
+ * Persists a plan's cues and bookkeeping and returns an undo. Failure inside also undoes, so a retry re-plans
+ * from a clean state. Undo restores bank:used scores a reused cue had before (it must not look unused).
+ */
+async function commitPlan(deps: Deps, n: number, plan: Plan): Promise<() => Promise<void>> {
+  const prior = new Map<string, number | undefined>();
+  for (const b of plan.bankUsed) prior.set(b.member, await deps.kv.zScore(keys.bankUsed, b.member));
+  const undo = async () => {
     const orig = new Map(plan.originals.map((c) => [c.id, c]));
     for (const c of plan.cues) {
       const o = orig.get(c.id);
@@ -116,9 +114,23 @@ async function commitPlan(deps: Deps, n: number, plan: Plan): Promise<void> {
       } else await deps.kv.del(keys.cue(c.id));
     }
     await deps.kv.zRem(keys.atlas, plan.cues.map((c) => c.id));
-    await deps.kv.zRem(keys.bankUsed, plan.bankUsed.map((b) => b.member));
+    for (const [member, score] of prior) {
+      if (score === undefined) await deps.kv.zRem(keys.bankUsed, [member]);
+      else await deps.kv.zAdd(keys.bankUsed, { member, score });
+    }
+  };
+  try {
+    for (const c of plan.cues) {
+      await putCue(deps.kv, c);
+      await deps.kv.zAdd(keys.atlas, { member: c.id, score: n });
+    }
+    if (plan.promoted.length) await deps.kv.zRem(keys.poolPending, plan.promoted);
+    if (plan.bankUsed.length) await deps.kv.zAdd(keys.bankUsed, ...plan.bankUsed);
+  } catch (e) {
+    await undo();
     throw e;
   }
+  return undo;
 }
 
 async function epochOf(deps: Deps): Promise<number> {
@@ -155,9 +167,14 @@ export async function runDaily(deps: Deps, src: readonly BankCue[] = bank): Prom
     let created = false;
     if (!rec) {
       const plan = await planPalette(deps, epoch, n, src);
-      await commitPlan(deps, n, plan);
+      const undo = await commitPlan(deps, n, plan);
       rec = { n, cueIds: plan.cues.map((c) => c.id), createdAt: deps.now() };
-      await putDay(deps.kv, n, rec);
+      try {
+        await putDay(deps.kv, n, rec);
+      } catch (e) {
+        await undo();
+        throw e;
+      }
     }
     if (!rec.postId) {
       const cues = (await Promise.all(rec.cueIds.map((id) => getCue(deps.kv, id)))).filter((c): c is CueRec => c !== undefined);

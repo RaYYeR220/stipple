@@ -152,6 +152,44 @@ describe('two-phase runDaily', () => {
     expect((await getDay(kv, 1))?.commentId).toBeDefined();
   });
 
+  it('putDay failing after the commit rolls back: promoted cues return to pending, next run posts once', async () => {
+    const { deps, reddit, kv } = setup({}, WED);
+    const id = await pend(deps, { x: 0.1, plays: 6, mean: 85 });
+    const orig = kv.set.bind(kv);
+    let fail = true;
+    kv.set = async (k, v, o) => {
+      if (fail && k === keys.day(1)) throw new Error('kv down');
+      return orig(k, v, o);
+    };
+    await expect(onInstall(deps)).rejects.toThrow('kv down');
+    expect(await getCue(kv, id)).toMatchObject({ status: 'pending' });
+    expect((await getCue(kv, id))?.day).toBeUndefined();
+    expect(await kv.zScore(keys.poolPending, id)).toBeDefined();
+    expect(await kv.zCard(keys.bankUsed)).toBe(0);
+    fail = false;
+    expect(await runDaily(deps)).toEqual({ day: 1, created: true });
+    expect((await getDay(kv, 1))?.cueIds).toContain(id);
+    expect(reddit.posts).toHaveLength(1);
+  });
+
+  it('rollback on the reuse path keeps earlier bank:used scores and the old cue record', async () => {
+    const { deps, kv } = setup();
+    const t1 = bank.filter((b) => b.tier === 1);
+    await kv.zAdd(keys.bankUsed, ...t1.map((b, i) => ({ member: b.id, score: i + 1 })));
+    const first = t1[0]!;
+    await putCue(kv, { id: first.id, text: first.text, hex: first.hex, pt: first.pt, tier: 1, source: 'house', status: 'featured', plays: 7, sumMatch: 500, day: 1, createdAt: 0 });
+    const before = await kv.zRange(keys.bankUsed, 0, -1, { by: 'rank' });
+    const orig = kv.zAdd.bind(kv);
+    kv.zAdd = async (k, ...m) => {
+      if (k === keys.bankUsed && m.some((x) => x.score === 50)) throw new Error('kv down');
+      return orig(k, ...m);
+    };
+    await expect(assemblePalette(deps, 50)).rejects.toThrow('kv down');
+    expect(await kv.zRange(keys.bankUsed, 0, -1, { by: 'rank' })).toEqual(before);
+    expect(await getCue(kv, first.id)).toMatchObject({ plays: 7, day: 1 });
+    expect(await getCue(kv, `${first.id}~50`)).toBeUndefined();
+  });
+
   it('releases its own lock', async () => {
     const { deps, kv } = setup();
     await onInstall(deps);
