@@ -35,7 +35,21 @@ const houseRec = (b: BankCue, id: string, tier: Tier, n: number, now: number): C
 });
 
 /** Decides the day's palette without writing anything. `src` is the cue bank (a seam for tests). */
-async function planPalette(deps: Deps, epoch: number, n: number, src: readonly BankCue[] = bank): Promise<Plan> {
+/** Mod-added house cues, oldest first. */
+async function customBank(deps: Deps): Promise<BankCue[]> {
+  const rows = await deps.kv.zRange(keys.bankCustomIdx, 0, -1, { by: 'rank' });
+  const out: BankCue[] = [];
+  for (const { member } of rows) {
+    const h = await deps.kv.hGetAll(keys.bankCustom(member));
+    if (h.text === undefined) continue;
+    out.push({ id: member, text: h.text, hex: h.hex ?? '', pt: { x: Number(h.px), y: Number(h.py) }, tier: Number(h.tier) as Tier });
+  }
+  return out;
+}
+
+async function planPalette(deps: Deps, epoch: number, n: number, bankSrc: readonly BankCue[] = bank): Promise<Plan> {
+  // Custom cues come first, so each tier prefers them while unused.
+  const src = [...(await customBank(deps)), ...bankSrc];
   const slots = weekdayTiers(epoch, n);
   const now = deps.now();
   const tierSet = [...new Set(slots)] as Tier[];

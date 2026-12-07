@@ -1,8 +1,12 @@
+import { isoWeek } from '../../shared/day';
 import type { Pt } from '../../shared/field';
 import { deltaE, matchPct, percentile } from '../../shared/score';
 import type { GuessRequest, GuessResponse, RealtimePing, SlotResult } from '../../shared/types';
 import type { Deps } from '../ports';
+import { keys } from '../store/keys';
 import { addDayPlayer, incrDayDots, quantizePt, storeGuess, storeLateGuess, streak } from '../store/repo';
+import type { CueRec } from '../store/repo';
+import { rememberUser } from './avatars';
 import { crowdSnapshot } from './crowdView';
 import { HttpError } from './errors';
 import { SLOTS, dayPercentile, loadDay, loadProgress, resolveSlot, resolveSlots, saveProgress } from './today';
@@ -29,6 +33,16 @@ async function ping(deps: Deps, n: number, msg: RealtimePing): Promise<void> {
   }
 }
 
+/** A new same-day dot on a featured community cue earns its author the match, on this week's givers board. */
+async function giverPoints(deps: Deps, cue: CueRec, uid: string, match: number): Promise<void> {
+  if (cue.source !== 'community' || cue.authorId === undefined || cue.authorId === uid || match <= 0) return;
+  try {
+    await deps.kv.zIncrBy(keys.weekBoard(isoWeek(deps.now())), cue.authorId, match);
+  } catch (e) {
+    console.error('cuegiver points failed', e);
+  }
+}
+
 /**
  * POST /api/guess. One dot per player per cue, scored here and stored before its target is
  * revealed. A slot that is already resolved returns its stored result unchanged (no rescoring,
@@ -40,6 +54,7 @@ export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessR
   const uid = deps.ctx().userId;
   if (uid === undefined) throw new HttpError(401, 'log in to play');
   const { day, slot, pt } = parseGuess(req);
+  await rememberUser(deps);
   const dc = await loadDay(deps, day);
   const slots = await resolveSlots(deps, dc, uid, await loadProgress(deps, dc.n, uid));
   const cue = dc.cues[slot]!;
@@ -55,6 +70,7 @@ export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessR
     } else if (await storeGuess(deps.kv, cue.id, uid, pt, match, deps.now())) {
       placed = mine;
       const [dots] = await Promise.all([incrDayDots(deps.kv, dc.n), addDayPlayer(deps.kv, dc.n, uid)]);
+      await giverPoints(deps, cue, uid, mine.match);
       await ping(deps, dc.n, { cueId: cue.id, day: dc.n, dots });
     }
   }

@@ -19,6 +19,8 @@ export type CueRec = {
   day?: number;
   /** Set by a moderator in the mod desk; only read when `requireApproval` is on. */
   approved?: boolean;
+  /** Set by the mod desk's feature action: the next daily takes it regardless of minPlays. */
+  forced?: boolean;
   createdAt: number;
   /** Integer sums scaled by SCALE; maintained by storeGuess. */
   sx?: number;
@@ -73,6 +75,7 @@ export async function getCue(kv: Kv, id: string): Promise<CueRec | undefined> {
   if (h.authorName !== undefined) rec.authorName = h.authorName;
   if (h.day !== undefined) rec.day = Number(h.day);
   if (h.approved !== undefined) rec.approved = h.approved === '1';
+  if (h.forced === '1') rec.forced = true;
   return rec;
 }
 
@@ -92,6 +95,7 @@ export async function putCue(kv: Kv, c: CueRec): Promise<void> {
   if (c.authorName !== undefined) f.authorName = c.authorName;
   if (c.day !== undefined) f.day = String(c.day);
   if (c.approved !== undefined) f.approved = c.approved ? '1' : '0';
+  if (c.forced) f.forced = '1';
   await kv.hSet(keys.cue(c.id), f);
   const k = keys.cue(c.id);
   await kv.hSetNX(k, 'plays', String(c.plays));

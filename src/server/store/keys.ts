@@ -11,6 +11,14 @@ export const keys = {
   weekBoard: (week: string | number) => `lbg:${week}`,
   user: (uid: string) => `u:${uid}`,
   poolPending: 'pool:pending',
+  /** Cues auto-flagged out of the pool, waiting on the mod desk. */
+  poolFlagged: 'pool:flagged',
+  /** Mod-added house cues (members are ids; data in bankCustom). */
+  bankCustomIdx: 'bank:custom',
+  bankCustom: (id: string) => `bankc:${id}`,
+  /** Cue ids a user has authored. */
+  userCues: (uid: string) => `uc:${uid}`,
+  dealCount: (n: number, uid: string) => `dealday:${n}:${uid}`,
   bankUsed: 'bank:used',
   atlas: 'atlas',
   /** Per-day guard (set nx + expiry) around assembling and posting. */

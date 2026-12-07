@@ -38,26 +38,28 @@ export async function pickCommunity(deps: Deps, n: number, max = 3, tiers?: read
   const { minPlays, requireApproval } = await deps.reddit.settings();
   const ids = await deps.kv.zRange(keys.poolPending, 0, -1, { by: 'rank' });
   const recent = await recentAtlasTexts(deps, n);
-  const cands: { c: CueRec; mean: number }[] = [];
+  const cands: { c: CueRec; mean: number; tier: Tier; forced: boolean }[] = [];
   for (const { member } of ids) {
     const c = await getCue(deps.kv, member);
     if (!c || c.status !== 'pending' || c.source !== 'community') continue;
-    if (c.plays < minPlays) continue;
-    if (requireApproval && c.approved !== true) continue;
+    if (c.plays < minPlays && !c.forced) continue;
+    if (requireApproval && c.approved !== true && !c.forced) continue;
     if (recent.has(c.text.toLowerCase())) continue;
     const mean = meanMatch(c);
-    if (tiers && !tiers.includes(tierFromMean(mean))) continue;
-    cands.push({ c, mean });
+    // A forced cue with no real mean yet takes the first tier the day has slots for.
+    const tier = c.forced && c.plays < minPlays ? (tiers?.[0] ?? 2) : tierFromMean(mean);
+    if (tiers && !tiers.includes(tier)) continue;
+    cands.push({ c, mean, tier, forced: c.forced === true });
   }
-  cands.sort((a, b) => b.mean - a.mean || a.c.createdAt - b.c.createdAt || (a.c.id < b.c.id ? -1 : 1));
+  cands.sort((a, b) => Number(b.forced) - Number(a.forced) || b.mean - a.mean || a.c.createdAt - b.c.createdAt || (a.c.id < b.c.id ? -1 : 1));
   const picked: CueRec[] = [];
   const texts = new Set<string>();
-  for (const { c, mean } of cands) {
+  for (const { c, tier } of cands) {
     if (picked.length >= max) break;
     if (texts.has(c.text.toLowerCase())) continue;
     if (picked.some((p) => hueGap(p.pt.x, c.pt.x) < MIN_HUE_GAP || deltaE(p.pt, c.pt) < MIN_DELTA_E)) continue;
     texts.add(c.text.toLowerCase());
-    picked.push({ ...c, tier: tierFromMean(mean) });
+    picked.push({ ...c, tier });
   }
   return picked;
 }

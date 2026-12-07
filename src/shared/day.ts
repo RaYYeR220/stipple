@@ -34,3 +34,14 @@ export function dayLabel(epochMs: number, n: number): string {
 export function weekdayTiers(epochMs: number, n: number): (1 | 2 | 3)[] {
   return [...(TIERS[new Date(dayStartMs(epochMs, n)).getUTCDay()] ?? [])];
 }
+
+/** ISO 8601 week of a UTC instant, e.g. `2026-W50`. */
+export function isoWeek(ms: number): string {
+  const d = new Date(startOfUtcDay(ms));
+  const wd = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - wd); // the Thursday of this week decides the year
+  const y = d.getUTCFullYear();
+  const yearStart = Date.UTC(y, 0, 1);
+  const wk = Math.ceil(((d.getTime() - yearStart) / DAY_MS + 1) / 7);
+  return `${y}-W${String(wk).padStart(2, '0')}`;
+}

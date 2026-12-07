@@ -18,8 +18,10 @@ import {
   streak,
 } from '../store/repo';
 import type { CueRec, DayRec } from '../store/repo';
+import { avatarFor, rememberUser } from './avatars';
 import { CROWD_LIMIT } from './crowdView';
 import { HttpError } from './errors';
+import { applyFlair } from './flair';
 
 export const SLOTS = 5;
 /** What an author scores on their own cue while nobody has played it yet. */
@@ -116,6 +118,8 @@ export async function saveProgress(deps: Deps, dc: DayCtx, uid: string, slots: (
     next.done = true;
   }
   if (JSON.stringify(next) !== JSON.stringify(latest)) await putProgress(deps.kv, dc.n, uid, next);
+  // The streak just moved: refresh the flair of an opted-in player (never fails the guess).
+  if (next.done && dc.n === dc.today) await applyFlair(deps, uid, deps.ctx().username);
   return next;
 }
 
@@ -140,15 +144,30 @@ async function isModerator(deps: Deps, username: string | undefined): Promise<bo
   }
 }
 
+/** The day's public cues with each community author's cached snoovatar. */
+async function publicCues(deps: Deps, cues: CueRec[]): Promise<CuePublic[]> {
+  return Promise.all(
+    cues.map(async (c) => {
+      const pub = cuePublic(c);
+      if (pub.author && c.authorId !== undefined) {
+        const url = await avatarFor(deps, c.authorId, c.authorName);
+        if (url !== undefined) pub.author.avatarUrl = url;
+      }
+      return pub;
+    }),
+  );
+}
+
 /** GET /api/today. Read-only for a logged-out viewer: cues and counts, never a result or a target. */
 export async function getToday(deps: Deps, n?: number): Promise<TodayResponse> {
   const dc = await loadDay(deps, n);
   const { userId: uid, username } = deps.ctx();
-  const head = { day: dc.n, label: dayLabel(dc.epoch, dc.n), cues: dc.cues.map(cuePublic) };
+  const head = { day: dc.n, label: dayLabel(dc.epoch, dc.n), cues: await publicCues(deps, dc.cues) };
   if (uid === undefined) {
     const counts = await dayCounts(deps.kv, dc.n);
     return { ...head, ...counts, results: new Array<null>(SLOTS).fill(null), total: null, percentile: null, streak: 0, loggedIn: false, isMod: false };
   }
+  await rememberUser(deps);
   let p = await loadProgress(deps, dc.n, uid);
   let results = await resolveSlots(deps, dc, uid, p);
   // Every slot can be pre-filled with no guess left to play: complete the day here.
