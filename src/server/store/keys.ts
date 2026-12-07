@@ -15,4 +15,8 @@ export const keys = {
   cueDay: (n: number, uid: string) => `cueday:${n}:${uid}`,
   flags: (id: string) => `flags:${id}`,
   streak: (uid: string) => `st:${uid}`,
+  /** Hash uid -> '1': distinct users who placed a dot on day n's palette (players = hLen). */
+  dayPlayers: (n: number) => `dp:${n}`,
+  /** Counter: new guesses stored on day n's palette. */
+  dayDots: (n: number) => `dd:${n}`,
 };

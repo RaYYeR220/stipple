@@ -106,6 +106,14 @@ export function centroid(c: Pick<CueRec, 'plays' | 'sx' | 'sy' | 'sumY'>): Pt | 
 
 // guesses ---------------------------------------------------------------
 const f4 = (v: number) => v.toFixed(4);
+const Q = 10_000;
+
+/** Storage precision of a guess: 4 decimals, x wrapped into [0,1). Score the quantized point so stored data reproduces the match. */
+export function quantizePt(p: Pt): Pt {
+  // Wrap on the integer: wrapX itself adds float noise ((x % 1 + 1) % 1).
+  const ix = Math.round(wrapX(p.x) * Q) % Q;
+  return { x: ix / Q, y: Math.round(p.y * Q) / Q };
+}
 
 export function binIndex(p: Pt): number {
   const col = Math.min(BIN_COLS - 1, Math.max(0, Math.floor(wrapX(p.x) * BIN_COLS)));
@@ -113,43 +121,122 @@ export function binIndex(p: Pt): number {
   return row * BIN_COLS + col;
 }
 
+export type StoredGuess = { pt: Pt; match: number; ts: number };
+
+/** Parses a `cg:{id}` value `x,y,match,ts`; undefined when absent or malformed. */
+function parseGuessRow(raw: string | undefined): StoredGuess | undefined {
+  if (raw === undefined) return undefined;
+  const [x, y, match, ts] = raw.split(',').map(Number);
+  if (x === undefined || y === undefined || match === undefined) return undefined;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(match)) return undefined;
+  return { pt: { x, y }, match, ts: ts !== undefined && Number.isFinite(ts) ? ts : 0 };
+}
+
 /** True if this uid had not guessed this cue yet. Counters only move when the claim succeeds. */
 export async function storeGuess(kv: Kv, cueId: string, uid: string, pt: Pt, match: number, ts: number): Promise<boolean> {
-  const won = await kv.hSetNX(keys.guesses(cueId), uid, `${f4(pt.x)},${f4(pt.y)},${Math.round(match)},${Math.round(ts)}`);
+  const q = quantizePt(pt);
+  const won = await kv.hSetNX(keys.guesses(cueId), uid, `${f4(q.x)},${f4(q.y)},${Math.round(match)},${Math.round(ts)}`);
   if (won !== 1) return false;
   const k = keys.cue(cueId);
-  const ang = 2 * Math.PI * pt.x;
+  const ang = 2 * Math.PI * q.x;
   await Promise.all([
     kv.hIncrBy(k, 'plays', 1),
     kv.hIncrBy(k, 'sumMatch', Math.round(match)),
     kv.hIncrBy(k, 'sx', Math.round(Math.cos(ang) * SCALE)),
     kv.hIncrBy(k, 'sy', Math.round(Math.sin(ang) * SCALE)),
-    kv.hIncrBy(k, 'sumY', Math.round(pt.y * SCALE)),
-    kv.hIncrBy(keys.bins(cueId), String(binIndex(pt)), 1),
+    kv.hIncrBy(k, 'sumY', Math.round(q.y * SCALE)),
+    kv.hIncrBy(keys.bins(cueId), String(binIndex(q)), 1),
   ]);
   return true;
 }
 
-export type Crowd = { pts: Pt[]; matches: number[]; bins: number[] };
+/** This uid's stored guess on a cue, if any. */
+export async function getGuess(kv: Kv, cueId: string, uid: string): Promise<StoredGuess | undefined> {
+  return parseGuessRow(await kv.hGet(keys.guesses(cueId), uid));
+}
 
-export async function crowd(kv: Kv, cueId: string, limit = 2000): Promise<Crowd> {
+export type Crowd = {
+  /** Deterministic sample (uid stride) of at most `limit` dots, oldest first. */
+  pts: Pt[];
+  /** Match of each sampled dot, aligned with `pts`. */
+  matches: number[];
+  /** 64x32 density counts over every counted dot. */
+  bins: number[];
+  /** Number of counted dots (all of them, not just the sample). */
+  n: number;
+  /** Sum of match over every counted dot. */
+  sumMatch: number;
+};
+
+/** The crowd on a cue. `exclude` (the viewer's uid) is left out of every field. */
+export async function crowd(kv: Kv, cueId: string, limit = 2000, exclude?: string): Promise<Crowd> {
   const [all, binHash] = await Promise.all([kv.hGetAll(keys.guesses(cueId)), kv.hGetAll(keys.bins(cueId))]);
-  const uids = Object.keys(all).sort();
-  const step = uids.length > limit ? Math.ceil(uids.length / limit) : 1;
-  const pts: Pt[] = [];
-  const matches: number[] = [];
-  for (let i = 0; i < uids.length; i += step) {
-    const parts = (all[uids[i]!] ?? '').split(',');
-    if (parts.length < 3) continue;
-    pts.push({ x: Number(parts[0]), y: Number(parts[1]) });
-    matches.push(Number(parts[2]));
+  const rows: StoredGuess[] = [];
+  let own: StoredGuess | undefined;
+  let sumMatch = 0;
+  for (const uid of Object.keys(all).sort()) {
+    const g = parseGuessRow(all[uid]);
+    if (!g) continue;
+    if (uid === exclude) {
+      own = g;
+      continue;
+    }
+    rows.push(g);
+    sumMatch += g.match;
   }
+  const step = rows.length > limit ? Math.ceil(rows.length / limit) : 1;
+  // Stable sort: equal timestamps keep uid order.
+  const sample = rows.filter((_, i) => i % step === 0).sort((a, b) => a.ts - b.ts);
   const bins = new Array<number>(BIN_COLS * BIN_ROWS).fill(0);
   for (const [i, v] of Object.entries(binHash)) {
     const idx = Number(i);
     if (idx >= 0 && idx < bins.length) bins[idx] = Number(v);
   }
-  return { pts, matches, bins };
+  if (own) {
+    const i = binIndex(own.pt);
+    bins[i] = Math.max(0, (bins[i] ?? 0) - 1);
+  }
+  return { pts: sample.map((g) => g.pt), matches: sample.map((g) => g.match), bins, n: rows.length, sumMatch };
+}
+
+// day counters ----------------------------------------------------------
+/** True the first time uid is counted as a player of day n. */
+export async function addDayPlayer(kv: Kv, n: number, uid: string): Promise<boolean> {
+  return (await kv.hSetNX(keys.dayPlayers(n), uid, '1')) === 1;
+}
+export async function incrDayDots(kv: Kv, n: number): Promise<number> {
+  return kv.incrBy(keys.dayDots(n), 1);
+}
+export async function dayCounts(kv: Kv, n: number): Promise<{ players: number; dots: number }> {
+  const [players, dots] = await Promise.all([kv.hLen(keys.dayPlayers(n)), kv.get(keys.dayDots(n))]);
+  return { players, dots: Number(dots ?? 0) };
+}
+
+// day leaderboard -------------------------------------------------------
+export async function addToBoard(kv: Kv, n: number, uid: string, total: number): Promise<void> {
+  await kv.zAdd(keys.board(n), { member: uid, score: total });
+}
+
+/**
+ * Share of the other finishers on `lb:{n}` strictly below `total`, x100 rounded; null with fewer
+ * than 3 others (same rule as shared `percentile`). Binary search over ranks: O(log n) one-member reads.
+ */
+export async function boardPercentile(kv: Kv, n: number, uid: string, total: number): Promise<number | null> {
+  const k = keys.board(n);
+  const [size, own] = await Promise.all([kv.zCard(k), kv.zScore(k, uid)]);
+  const others = size - (own === undefined ? 0 : 1);
+  if (others < 3) return null;
+  // lo ends at the first rank whose score is >= total, i.e. the count strictly below.
+  let lo = 0;
+  let hi = size;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const [m] = await kv.zRange(k, mid, mid, { by: 'rank' });
+    if (m !== undefined && m.score < total) lo = mid + 1;
+    else hi = mid;
+  }
+  const below = lo - (own !== undefined && own < total ? 1 : 0);
+  return Math.round((below / others) * 100);
 }
 
 // progress --------------------------------------------------------------

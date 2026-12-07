@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryKv } from './memory';
-import { centroid, crowd, getCue, getDay, getMeta, getProgress, markPlayed, putCue, putDay, putProgress, setEpoch, storeGuess, streak } from './repo';
+import { percentile } from '../../shared/score';
+import { keys } from './keys';
+import {
+  addDayPlayer,
+  addToBoard,
+  binIndex,
+  boardPercentile,
+  centroid,
+  crowd,
+  dayCounts,
+  getCue,
+  getDay,
+  getGuess,
+  getMeta,
+  getProgress,
+  incrDayDots,
+  markPlayed,
+  putCue,
+  putDay,
+  putProgress,
+  quantizePt,
+  setEpoch,
+  storeGuess,
+  streak,
+} from './repo';
 import type { CueRec } from './repo';
 
 const cue = (id = 'a'): CueRec => ({ id, text: 'rust', hex: '#aa5522', pt: { x: 0.1, y: 0.5 }, tier: 1, source: 'house', status: 'featured', plays: 0, sumMatch: 0, createdAt: 1 });
@@ -86,5 +110,82 @@ describe('repo', () => {
     expect(await streak(kv, 'u', 6)).toBe(3);
     expect(await streak(kv, 'u', 7)).toBe(0);
     expect(await streak(kv, 'nobody', 5)).toBe(0);
+  });
+
+  it('quantizePt keeps 4 decimals and wraps x into [0,1)', () => {
+    expect(quantizePt({ x: 0.123456, y: 0.987654 })).toEqual({ x: 0.1235, y: 0.9877 });
+    expect(quantizePt({ x: 0.99996, y: 0.5 }).x).toBe(0);
+    expect(quantizePt({ x: -0.25, y: 0 }).x).toBe(0.75);
+  });
+
+  it('getGuess reads back the stored guess; storeGuess stores the quantized point', async () => {
+    const kv = new MemoryKv();
+    await putCue(kv, cue());
+    expect(await getGuess(kv, 'a', 'u1')).toBeUndefined();
+    await storeGuess(kv, 'a', 'u1', { x: 0.123456, y: 0.5 }, 77, 1234);
+    expect(await getGuess(kv, 'a', 'u1')).toEqual({ pt: { x: 0.1235, y: 0.5 }, match: 77, ts: 1234 });
+    const c = await crowd(kv, 'a');
+    expect(c.pts).toEqual([{ x: 0.1235, y: 0.5 }]);
+  });
+
+  it('crowd can exclude one uid from points, counts, sums and bins', async () => {
+    const kv = new MemoryKv();
+    await putCue(kv, cue());
+    await storeGuess(kv, 'a', 'me', { x: 0.5, y: 0.5 }, 90, 5);
+    await storeGuess(kv, 'a', 'u1', { x: 0.2, y: 0.3 }, 40, 3);
+    await storeGuess(kv, 'a', 'u2', { x: 0.7, y: 0.6 }, 60, 1);
+    const all = await crowd(kv, 'a');
+    expect(all.n).toBe(3);
+    expect(all.sumMatch).toBe(190);
+    const r = await crowd(kv, 'a', 2000, 'me');
+    expect(r.n).toBe(2);
+    expect(r.sumMatch).toBe(100);
+    // Oldest first (u2 at ts 1, then u1 at ts 3), never the excluded dot.
+    expect(r.pts).toEqual([
+      { x: 0.7, y: 0.6 },
+      { x: 0.2, y: 0.3 },
+    ]);
+    expect(r.matches).toEqual([60, 40]);
+    expect(r.bins.reduce((s, v) => s + v, 0)).toBe(2);
+    expect(r.bins[binIndex({ x: 0.5, y: 0.5 })]).toBe(0);
+  });
+
+  it('day counters: players are distinct, dots count every new guess', async () => {
+    const kv = new MemoryKv();
+    expect(await dayCounts(kv, 4)).toEqual({ players: 0, dots: 0 });
+    expect(await addDayPlayer(kv, 4, 'u1')).toBe(true);
+    expect(await addDayPlayer(kv, 4, 'u1')).toBe(false);
+    await addDayPlayer(kv, 4, 'u2');
+    await incrDayDots(kv, 4);
+    await incrDayDots(kv, 4);
+    await incrDayDots(kv, 4);
+    expect(await dayCounts(kv, 4)).toEqual({ players: 2, dots: 3 });
+    expect(await dayCounts(kv, 5)).toEqual({ players: 0, dots: 0 });
+    expect(await kv.hLen(keys.dayPlayers(4))).toBe(2);
+  });
+
+  it('boardPercentile is rank-based and agrees with percentile() on the other finishers', async () => {
+    const kv = new MemoryKv();
+    await addToBoard(kv, 1, 'me', 300);
+    expect(await boardPercentile(kv, 1, 'me', 300)).toBeNull();
+    await addToBoard(kv, 1, 'a', 100);
+    await addToBoard(kv, 1, 'b', 300);
+    expect(await boardPercentile(kv, 1, 'me', 300)).toBeNull(); // only 2 others
+    await addToBoard(kv, 1, 'c', 450);
+    expect(await boardPercentile(kv, 1, 'me', 300)).toBe(percentile(300, [100, 300, 450]));
+    // A seeded pseudo-random board, checked against the reference implementation.
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const scores: number[] = [];
+    for (let i = 0; i < 97; i++) {
+      const s = Math.floor(rnd() * 501);
+      scores.push(s);
+      await addToBoard(kv, 2, `u${i}`, s);
+    }
+    for (const mine of [0, 1, 137, 250, 499, 500]) {
+      expect(await boardPercentile(kv, 2, 'outsider', mine)).toBe(percentile(mine, scores));
+    }
+    // A finisher is never compared against themselves.
+    expect(await boardPercentile(kv, 2, 'u5', scores[5]!)).toBe(percentile(scores[5]!, scores.filter((_, i) => i !== 5)));
   });
 });

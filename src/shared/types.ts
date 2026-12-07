@@ -12,10 +12,11 @@ export type SlotVia = 'play' | 'fresh' | 'author';
 export type SlotResult = { cueId: string; guess: Pt | null; target: Pt; match: number; percentile: number | null; via: SlotVia };
 /** `bins` is a 64x32 grid in row-major order, holding counts. */
 export type CrowdSnapshot = { n: number; points: Pt[]; bins: number[]; split: Split | null; mean: number | null };
-export type TodayResponse = { day: number; label: string; cues: CuePublic[]; results: (SlotResult | null)[]; total: number | null; streak: number; players: number; dots: number; loggedIn: boolean; isMod: boolean; username?: string };
+/** `percentile` is the day total against today's other finishers (null until done, or with fewer than 3 others). */
+export type TodayResponse = { day: number; label: string; cues: CuePublic[]; results: (SlotResult | null)[]; total: number | null; percentile: number | null; streak: number; players: number; dots: number; loggedIn: boolean; isMod: boolean; username?: string };
 export type CardResponse = { day: number; label: string; players: number; dots: number; mine: { strip: string[]; total: number } | null; yesterday: { cues: { text: string; hex: string }[] } | null; streak: number };
 export type GuessRequest = { day: number; slot: number; x: number; y: number };
-export type GuessResponse = { result: SlotResult; crowd: CrowdSnapshot; total: number | null; streak: number };
+export type GuessResponse = { result: SlotResult; crowd: CrowdSnapshot; total: number | null; percentile: number | null; streak: number };
 export type DealOption = { token: string; pt: Pt; hex: string; name: string };
 export type DealResponse = { options: DealOption[]; cuesLeft: number };
 export type CueRequest = { token: string; text: string };

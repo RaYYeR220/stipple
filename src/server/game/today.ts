@@ -1,0 +1,169 @@
+import { dayIndex, dayLabel, dayStartMs } from '../../shared/day';
+import { percentile } from '../../shared/score';
+import type { CuePublic, SlotResult, SlotVia, TodayResponse } from '../../shared/types';
+import type { Pt } from '../../shared/field';
+import type { Deps } from '../ports';
+import {
+  addDayPlayer,
+  addToBoard,
+  boardPercentile,
+  crowd,
+  dayCounts,
+  getCue,
+  getDay,
+  getGuess,
+  getMeta,
+  getProgress,
+  markPlayed,
+  putProgress,
+  streak,
+} from '../store/repo';
+import type { CueRec, DayRec } from '../store/repo';
+import { CROWD_LIMIT } from './crowdView';
+import { HttpError } from './errors';
+
+export const SLOTS = 5;
+/** What an author scores on their own cue while nobody has played it yet. */
+export const AUTHOR_DEFAULT = 70;
+
+/**
+ * `up:{n}:{uid}`. A slot result is frozen once written (never rescored); `total` is written
+ * once, when all five slots are resolved.
+ */
+export type Progress = { slots: (SlotResult | null)[]; total: number | null; done: boolean };
+
+/** A day that exists and is open (not in the future), with its five cue records. */
+export type DayCtx = { epoch: number; today: number; n: number; day: DayRec; cues: CueRec[] };
+
+export async function loadDay(deps: Deps, n?: number): Promise<DayCtx> {
+  if (n !== undefined && (!Number.isSafeInteger(n) || n < 1)) throw new HttpError(400, 'bad day');
+  const { epoch } = await getMeta(deps.kv);
+  if (epoch === undefined) throw new HttpError(404, 'no palette yet');
+  const today = dayIndex(epoch, deps.now());
+  const day = n ?? today;
+  // A future day never opens early, even if its record exists.
+  const rec = day >= 1 && day <= today ? await getDay(deps.kv, day) : undefined;
+  if (!rec) throw new HttpError(404, `no palette for day ${day}`);
+  if (rec.cueIds.length !== SLOTS) throw new Error(`day ${day} has ${rec.cueIds.length} cues`);
+  const cues = await Promise.all(
+    rec.cueIds.map(async (id) => {
+      const c = await getCue(deps.kv, id);
+      if (!c) throw new Error(`cue ${id} of day ${day} is missing`);
+      return c;
+    }),
+  );
+  return { epoch, today, n: day, day: rec, cues };
+}
+
+export async function loadProgress(deps: Deps, n: number, uid: string): Promise<Progress> {
+  const p = await getProgress<Partial<Progress>>(deps.kv, n, uid);
+  const slots = Array.from({ length: SLOTS }, (_, k) => p?.slots?.[k] ?? null);
+  return { slots, total: p?.total ?? null, done: p?.done === true };
+}
+
+const result = (cue: CueRec, guess: Pt | null, match: number, pct: number | null, via: SlotVia): SlotResult => ({
+  cueId: cue.id,
+  guess,
+  target: cue.pt,
+  match,
+  percentile: pct,
+  via,
+});
+
+/** Percentile of `match` among everyone else's dots on the cue. */
+export async function slotPercentile(deps: Deps, cueId: string, uid: string, match: number): Promise<number | null> {
+  return percentile(match, (await crowd(deps.kv, cueId, CROWD_LIMIT, uid)).matches);
+}
+
+/**
+ * A slot is resolved when the player already has a result for it: a stored one, their own cue
+ * ('author': no dot, scores the crowd's mean match), or a dot already on the cue ('play' if it
+ * was placed since this day opened, else 'fresh' from the Fresh round). Null = still to play.
+ */
+export async function resolveSlot(deps: Deps, dc: DayCtx, uid: string, k: number, stored: SlotResult | null): Promise<SlotResult | null> {
+  if (stored) return stored;
+  const cue = dc.cues[k]!;
+  if (cue.authorId !== undefined && cue.authorId === uid) {
+    return result(cue, null, cue.plays > 0 ? Math.round(cue.sumMatch / cue.plays) : AUTHOR_DEFAULT, null, 'author');
+  }
+  const g = await getGuess(deps.kv, cue.id, uid);
+  if (!g) return null;
+  const via: SlotVia = g.ts >= dayStartMs(dc.epoch, dc.n) ? 'play' : 'fresh';
+  return result(cue, g.pt, g.match, await slotPercentile(deps, cue.id, uid, g.match), via);
+}
+
+export async function resolveSlots(deps: Deps, dc: DayCtx, uid: string, p: Progress): Promise<(SlotResult | null)[]> {
+  if (p.done) return p.slots;
+  return Promise.all(dc.cues.map((_, k) => resolveSlot(deps, dc, uid, k, p.slots[k] ?? null)));
+}
+
+/**
+ * Saves resolved slots (a slot already saved wins, so results never change) and completes the
+ * day once all five are resolved: the total, plus the board entry and streak mark only when the
+ * day is today. Those idempotent writes go before the progress write, so a crash in between is
+ * repaired by the next call instead of losing the streak.
+ */
+export async function saveProgress(deps: Deps, dc: DayCtx, uid: string, slots: (SlotResult | null)[]): Promise<Progress> {
+  const latest = await loadProgress(deps, dc.n, uid);
+  if (latest.done) return latest;
+  const merged = slots.map((s, k) => latest.slots[k] ?? s);
+  const next: Progress = { slots: merged, total: null, done: false };
+  const resolved = merged.filter((s): s is SlotResult => s !== null);
+  if (resolved.length === SLOTS) {
+    const total = resolved.reduce((sum, s) => sum + s.match, 0);
+    await addDayPlayer(deps.kv, dc.n, uid);
+    if (dc.n === dc.today) await Promise.all([addToBoard(deps.kv, dc.n, uid, total), markPlayed(deps.kv, uid, dc.n)]);
+    next.total = total;
+    next.done = true;
+  }
+  if (JSON.stringify(next) !== JSON.stringify(latest)) await putProgress(deps.kv, dc.n, uid, next);
+  return next;
+}
+
+/** The day total against the other finishers on the day's board; null until done. */
+export async function dayPercentile(deps: Deps, dc: DayCtx, uid: string, p: Progress): Promise<number | null> {
+  return p.done && p.total !== null ? boardPercentile(deps.kv, dc.n, uid, p.total) : null;
+}
+
+export function cuePublic(c: CueRec): CuePublic {
+  const pub: CuePublic = { id: c.id, text: c.text, source: c.source, tier: c.tier };
+  if (c.source === 'community' && c.authorName !== undefined) pub.author = { name: c.authorName };
+  return pub;
+}
+
+async function isModerator(deps: Deps, username: string | undefined): Promise<boolean> {
+  if (username === undefined) return false;
+  try {
+    return await deps.reddit.isModerator(username);
+  } catch (e) {
+    console.error('isModerator failed', e);
+    return false;
+  }
+}
+
+/** GET /api/today. Read-only for a logged-out viewer: cues and counts, never a result or a target. */
+export async function getToday(deps: Deps, n?: number): Promise<TodayResponse> {
+  const dc = await loadDay(deps, n);
+  const { userId: uid, username } = deps.ctx();
+  const head = { day: dc.n, label: dayLabel(dc.epoch, dc.n), cues: dc.cues.map(cuePublic) };
+  if (uid === undefined) {
+    const counts = await dayCounts(deps.kv, dc.n);
+    return { ...head, ...counts, results: new Array<null>(SLOTS).fill(null), total: null, percentile: null, streak: 0, loggedIn: false, isMod: false };
+  }
+  let p = await loadProgress(deps, dc.n, uid);
+  let results = await resolveSlots(deps, dc, uid, p);
+  // Every slot can be pre-filled with no guess left to play: complete the day here.
+  if (!p.done && results.every((s) => s !== null)) {
+    p = await saveProgress(deps, dc, uid, results);
+    results = p.slots;
+  }
+  const [counts, st, pct, isMod] = await Promise.all([
+    dayCounts(deps.kv, dc.n),
+    streak(deps.kv, uid, dc.today),
+    dayPercentile(deps, dc, uid, p),
+    isModerator(deps, username),
+  ]);
+  const res: TodayResponse = { ...head, ...counts, results, total: p.done ? p.total : null, percentile: pct, streak: st, loggedIn: true, isMod };
+  if (username !== undefined) res.username = username;
+  return res;
+}
