@@ -13,6 +13,7 @@ import { setFlair } from './game/flair';
 import { freshGuess, nextFresh } from './game/fresh';
 import { deal, submitCue } from './game/give';
 import { submitGuess } from './game/guess';
+import { getPainting } from './game/painting';
 import { modAction, modAddHouse, modQueue } from './game/mod';
 import { share, subscribe } from './game/share';
 import { getToday } from './game/today';
@@ -88,6 +89,7 @@ export function createApp(deps: Deps, opts: AppOptions = {}): Hono {
 
   // Archive.
   app.get('/api/atlas', async (c) => c.json(await atlas(deps)));
+  app.get('/api/painting', async (c) => c.json(await getPainting(deps, dayQuery(c.req.query('day')))));
   app.get('/api/board', async (c) => c.json(await board(deps, boardKind(c.req.query('kind')), dayQuery(c.req.query('day')))));
 
   // Reddit actions: POST only, each from its own explicit button.

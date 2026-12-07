@@ -32,5 +32,11 @@ export const keys = {
   /** Counter: new guesses stored on day n's palette. */
   dayDots: (n: number) => `dd:${n}`,
   /** Journeys telemetry id for a player's day n ('-' = none could be started). */
+  /** Community painting: coverage counts per 96x48 cell, dot and day counters, per-cue point samples, per-day fold flag. */
+  paintCov: 'paint:cov',
+  paintDots: 'paint:dots',
+  paintDays: 'paint:days',
+  paintPts: 'paint:pts',
+  paintFolded: (n: number) => `paint:folded:${n}`,
   journey: (n: number, uid: string) => `jr:${n}:${uid}`,
 };

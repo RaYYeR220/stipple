@@ -29,3 +29,6 @@ export type ModQueue = { pending: ModCue[]; flagged: ModCue[] };
 export type ModCue = { id: string; text: string; hex: string; author: string; plays: number; mean: number | null; flags: number };
 /** Sent on `day_{n}` after each new dot. Never a position: a stream of them would centroid to the target. `dots` = the day's dot count after it. */
 export type RealtimePing = { cueId: string; day: number; dots: number };
+
+/** Every dot on a revealed cue, as the subreddit's painting. `mine` is the requester's own dots of `day`, only once they finished it. */
+export type PaintingResponse = { points: Pt[]; coverage: number; dots: number; days: number; mine: Pt[] | null };

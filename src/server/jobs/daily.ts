@@ -7,6 +7,7 @@ import type { Deps } from '../ports';
 import { keys } from '../store/keys';
 import { getCue, getDay, getMeta, putCue, putDay, setEpoch } from '../store/repo';
 import type { CueRec } from '../store/repo';
+import { foldDay } from '../game/painting';
 import { STICKY_TEXT, dailyFallback, dailyTitle } from './copy';
 import { MIN_DELTA_E, pickCommunity, recentAtlasTexts } from './promote';
 
@@ -187,6 +188,14 @@ export async function runDaily(deps: Deps, src: readonly BankCue[] = bank): Prom
   const got = await deps.kv.set(lock, token, { nx: true, expiration: new Date(deps.now() + LOCK_SECONDS * 1000) });
   if (!got) return { day: n, created: false };
   try {
+    // Yesterday's dots join the community painting before today's palette exists. Idempotent; never blocks posting.
+    if (n > 1) {
+      try {
+        await foldDay(deps, n - 1);
+      } catch (e) {
+        console.error('painting fold failed', e);
+      }
+    }
     let rec = await getDay(deps.kv, n);
     let created = false;
     if (!rec) {
