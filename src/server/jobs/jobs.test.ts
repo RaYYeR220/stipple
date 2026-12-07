@@ -8,6 +8,8 @@ import type { RedditSettings } from '../ports';
 import { keys } from '../store/keys';
 import { FakeRealtime, FakeReddit, MemoryKv, fakeCtx } from '../store/memory';
 import { getCue, getDay, getMeta, putCue } from '../store/repo';
+import { getToday } from '../game/today';
+import type { BankCue } from '../content/bank';
 import type { CueRec } from '../store/repo';
 import { STICKY_TEXT } from './copy';
 import { assemblePalette, onInstall, runDaily } from './daily';
@@ -67,7 +69,7 @@ describe('runDaily', () => {
     expect(reddit.posts).toHaveLength(2);
   });
 
-  it('failed post leaves nothing behind and the next run retries', async () => {
+  it('failed post leaves a draft day and the next run retries', async () => {
     const { deps, reddit, kv } = setup();
     const orig = reddit.submitDailyPost.bind(reddit);
     let fail = true;
@@ -76,9 +78,7 @@ describe('runDaily', () => {
       return orig(a);
     };
     await expect(onInstall(deps)).rejects.toThrow();
-    expect(await getDay(kv, 1)).toBeUndefined();
-    expect(await kv.zCard(keys.bankUsed)).toBe(0);
-    expect(await kv.zCard(keys.atlas)).toBe(0);
+    expect((await getDay(kv, 1))?.postId).toBeUndefined();
     fail = false;
     expect(await runDaily(deps)).toEqual({ day: 1, created: true });
     expect(reddit.posts).toHaveLength(1);
@@ -91,6 +91,89 @@ describe('runDaily', () => {
     await onInstall(deps);
     expect((await getMeta(kv)).epoch).toBe(MON);
     expect((await getDay(kv, 4))?.postId).toBeDefined();
+  });
+});
+
+describe('two-phase runDaily', () => {
+  it('cue save throwing: no post, rollback, next run posts once', async () => {
+    const { deps, reddit, kv } = setup();
+    const orig = kv.hSet.bind(kv);
+    let calls = 0;
+    kv.hSet = async (k, o) => {
+      if (k.startsWith('c:') && ++calls === 3) throw new Error('kv down');
+      return orig(k, o);
+    };
+    await expect(onInstall(deps)).rejects.toThrow('kv down');
+    expect(reddit.posts).toHaveLength(0);
+    expect(await getDay(kv, 1)).toBeUndefined();
+    expect(await kv.zCard(keys.bankUsed)).toBe(0);
+    expect(await runDaily(deps)).toEqual({ day: 1, created: true });
+    expect(reddit.posts).toHaveLength(1);
+  });
+
+  it('post failing: day persisted, next run reuses the same cues and posts once', async () => {
+    const { deps, reddit, kv } = setup();
+    const orig = reddit.submitDailyPost.bind(reddit);
+    let fail = true;
+    reddit.submitDailyPost = async (a) => {
+      if (fail) throw new Error('reddit down');
+      return orig(a);
+    };
+    await expect(onInstall(deps)).rejects.toThrow();
+    const draft = await getDay(kv, 1);
+    expect(draft?.cueIds).toHaveLength(5);
+    expect(draft?.postId).toBeUndefined();
+    const used = await kv.zCard(keys.bankUsed);
+    // Players can already open the day.
+    const today = await getToday(deps);
+    expect(today.cues).toHaveLength(5);
+    fail = false;
+    expect(await runDaily(deps)).toEqual({ day: 1, created: true });
+    expect(reddit.posts).toHaveLength(1);
+    expect((await getDay(kv, 1))?.cueIds).toEqual(draft?.cueIds);
+    expect(await kv.zCard(keys.bankUsed)).toBe(used);
+    expect((await getDay(kv, 1))?.postId).toBe('t3_post1');
+  });
+
+  it('failed sticky is retried without a new post', async () => {
+    const { deps, reddit, kv } = setup();
+    const orig = reddit.stickyComment.bind(reddit);
+    let fail = true;
+    reddit.stickyComment = async (p, t) => {
+      if (fail) throw new Error('nope');
+      return orig(p, t);
+    };
+    await onInstall(deps);
+    expect((await getDay(kv, 1))?.commentId).toBeUndefined();
+    fail = false;
+    expect(await runDaily(deps)).toEqual({ day: 1, created: false });
+    expect(reddit.posts).toHaveLength(1);
+    expect(reddit.stickies).toHaveLength(1);
+    expect((await getDay(kv, 1))?.commentId).toBeDefined();
+  });
+
+  it('releases its own lock', async () => {
+    const { deps, kv } = setup();
+    await onInstall(deps);
+    expect(await kv.get(keys.dailyLock(1))).toBeUndefined();
+  });
+});
+
+describe('bank fallbacks', () => {
+  const mk = (id: string, text: string, tier: 1 | 2 | 3, x: number): BankCue => ({ id, text, hex: fieldHex({ x, y: 0.5 }), pt: { x, y: 0.5 }, tier });
+  it('never repeats a text on a day, and keeps cues apart when any candidate allows it', async () => {
+    const { deps, kv } = setup();
+    // Monday needs three tier-1 cues; the tier has two, one a case-twin text. Tier 2 must fill in.
+    const tiny = [
+      mk('a', 'amber', 1, 0.1), mk('b', 'Amber', 1, 0.5),
+      mk('c', 'cedar', 2, 0.3), mk('d', 'dune', 2, 0.7), mk('e', 'ember', 2, 0.9), mk('f', 'fern', 2, 0.55),
+    ];
+    const ids = await assemblePalette(deps, 1, tiny);
+    const cs = (await Promise.all(ids.map((id) => getCue(kv, id)))).map((c) => c!);
+    expect(cs).toHaveLength(5);
+    expect(new Set(cs.map((c) => c.text.toLowerCase())).size).toBe(5);
+    for (let a = 0; a < cs.length; a++)
+      for (let b = a + 1; b < cs.length; b++) expect(deltaE(cs[a]!.pt, cs[b]!.pt)).toBeGreaterThanOrEqual(0.08);
   });
 });
 
