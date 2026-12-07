@@ -6,8 +6,7 @@ import { CrowdLayer } from './Crowd';
 import { Loupe } from './Loupe';
 import { LoupeControl } from './loupeControl';
 import { nudge, toClient, toField } from './geometry';
-import { GLField } from './renderGL';
-import { cpuSize, renderFieldCPU } from './renderCPU';
+import { paintField } from './paint';
 
 export type FieldProps = {
   /** Accept presses, drags and arrow keys. */
@@ -40,7 +39,7 @@ const DIRS: Record<string, [number, number]> = {
 const GRAB_PX = 28;
 
 /**
- * The colour field: WebGL2 (CPU fallback) paint, an overlay canvas for crowds and marks, and the
+ * The colour field: a 2D canvas painted from the page's one shared WebGL2 render (CPU fallback), an overlay canvas for crowds and marks, and the
  * loupe. Nothing else ever sits on the field while a dot is being placed.
  */
 export function Field(props: FieldProps) {
@@ -62,9 +61,8 @@ export function Field(props: FieldProps) {
     const loupeEl = loupeRef.current;
     if (!root || !host || !marks || !loupeEl) return;
 
-    let canvas = document.createElement('canvas');
-    let gl = GLField.create(canvas);
-    if (!gl) canvas = document.createElement('canvas'); // a canvas that tried WebGL can't go 2D
+    // A plain 2D canvas: this component never owns a WebGL context, however often it remounts.
+    const canvas = document.createElement('canvas');
     canvas.className = 'field-paint';
     host.appendChild(canvas);
 
@@ -79,20 +77,13 @@ export function Field(props: FieldProps) {
       const ch = root.clientHeight;
       if (!cw || !ch) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (gl && !gl.lost) gl.render(Math.round(cw * dpr), Math.round(ch * dpr));
-      else if (!gl && (cw !== w || ch !== h)) renderFieldCPU(canvas, ...cpuSize(cw, ch));
+      if (cw !== w || ch !== h) paintField(canvas, cw, ch, dpr);
       w = cw;
       h = ch;
       layer.resize(cw, ch, dpr);
     };
     const ro = new ResizeObserver(paint);
     ro.observe(root);
-    const onLost = (e: Event) => e.preventDefault();
-    const onRestored = () => {
-      if (gl?.restore()) paint();
-    };
-    canvas.addEventListener('webglcontextlost', onLost);
-    canvas.addEventListener('webglcontextrestored', onRestored);
 
     latest.current.onLayer?.(layer);
     layer.setYou(latest.current.value ?? null);
@@ -206,13 +197,10 @@ export function Field(props: FieldProps) {
       root.removeEventListener('pointercancel', up);
       root.removeEventListener('pointerleave', leave);
       window.removeEventListener('keydown', key);
-      canvas.removeEventListener('webglcontextlost', onLost);
-      canvas.removeEventListener('webglcontextrestored', onRestored);
       canvas.remove();
       layer.destroy();
       layerRef.current = null;
       latest.current.onLayer?.(null);
-      gl = null;
     };
   }, []);
 

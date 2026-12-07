@@ -1,14 +1,14 @@
 import { connectRealtime, disconnectRealtime } from '@devvit/web/client';
 import type { RealtimePing } from '../shared/types';
+import { ChannelPool } from './lib/channels';
 import { inReddit } from './platform';
 
 /**
  * Live pings for a day on `day_<n>`. A ping carries the cue and the day's dot count, never a
- * position: whoever shows a crowd refetches it. One socket per channel, fanned out to listeners.
+ * position: whoever shows a crowd refetches it. One connection per day channel, kept through the
+ * short gaps between reveals (see ChannelPool).
  */
 
-type Listener = (p: RealtimePing) => void;
-const listeners = new Map<string, Set<Listener>>();
 const devPolls = new Map<string, ReturnType<typeof setInterval>>();
 
 function isPing(m: unknown): m is RealtimePing {
@@ -17,15 +17,13 @@ function isPing(m: unknown): m is RealtimePing {
   return typeof o.cueId === 'string' && typeof o.day === 'number' && typeof o.dots === 'number';
 }
 
-function emit(channel: string, msg: unknown): void {
-  if (!isPing(msg)) return;
-  for (const l of listeners.get(channel) ?? []) l(msg);
-}
-
-function open(channel: string): void {
+function open(channel: string, emit: (p: RealtimePing) => void): void {
+  const deliver = (msg: unknown) => {
+    if (isPing(msg)) emit(msg);
+  };
   if (inReddit) {
     try {
-      connectRealtime({ channel, onMessage: (msg) => emit(channel, msg) });
+      connectRealtime({ channel, onMessage: deliver });
     } catch (e) {
       console.error('realtime connect failed', e);
     }
@@ -39,7 +37,7 @@ function open(channel: string): void {
         const r = await fetch('/__dev/state');
         const s = (await r.json()) as { realtime: { channel: string; msg: unknown }[] };
         const mine = s.realtime.filter((m) => m.channel === channel);
-        if (seen >= 0) for (const m of mine.slice(seen)) emit(channel, m.msg);
+        if (seen >= 0) for (const m of mine.slice(seen)) deliver(m.msg);
         seen = mine.length;
       } catch {
         // dev server gone; try again next tick
@@ -63,23 +61,9 @@ function close(channel: string): void {
   devPolls.delete(channel);
 }
 
+const pool = new ChannelPool<RealtimePing>(open, close);
+
 /** Listens to day `n`'s pings; returns the unsubscribe. */
-export function onDayPing(day: number, fn: Listener): () => void {
-  const channel = `day_${day}`;
-  let set = listeners.get(channel);
-  if (!set) {
-    set = new Set();
-    listeners.set(channel, set);
-    open(channel);
-  }
-  set.add(fn);
-  return () => {
-    const s = listeners.get(channel);
-    if (!s) return;
-    s.delete(fn);
-    if (s.size === 0) {
-      listeners.delete(channel);
-      close(channel);
-    }
-  };
+export function onDayPing(day: number, fn: (p: RealtimePing) => void): () => void {
+  return pool.subscribe(`day_${day}`, fn);
 }

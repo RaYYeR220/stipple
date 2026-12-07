@@ -14,7 +14,7 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
   const results = today.results.filter((r): r is SlotResult => r !== null);
   const total = today.total ?? results.reduce((s, r) => s + r.match, 0);
   const [sel, setSel] = useState(0);
-  const [share, setShare] = useState<'idle' | 'busy' | 'done'>(() => (store.get(`shared:${today.day}`) ? 'done' : 'idle'));
+  const [share, setShare] = useState<'idle' | 'busy' | 'done' | 'closed'>(() => (store.get(`shared:${today.day}`) ? 'done' : 'idle'));
   const [joined, setJoined] = useState(() => store.get('joined') === '1');
   const [joining, setJoining] = useState(false);
   const [flair, setFlair] = useState(() => store.get('flair') === '1');
@@ -40,10 +40,11 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
       setShare('done');
       toast('Your palette is in the comments.');
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && /already/.test(e.message)) {
-        store.set(`shared:${today.day}`, '1');
-        setShare('done');
-        toast('Already shared today.');
+      // 409: the server won't take this share now (already shared, or the thread isn't up yet).
+      // Its own message says which; the button stays off for this visit without claiming either.
+      if (e instanceof ApiError && e.status === 409) {
+        setShare('closed');
+        toast(errorText(e));
       } else {
         setShare('idle');
         toast(errorText(e));
