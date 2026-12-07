@@ -192,9 +192,11 @@ describe('play routes', () => {
 });
 
 describe('give routes', () => {
-  it('deal then cue: 200 shapes, 401 logged out, 400 bad body', async () => {
+  it('deal then cue: 200 shapes, 401 logged out, 400 bad body; deal is POST-only', async () => {
     const w = await seeded();
-    const res = await w.get('/api/deal');
+    expect((await w.get('/api/deal')).status).toBe(404);
+    expect((await w.post('/api/deal', { n: 1 })).status).toBe(400);
+    const res = await w.post('/api/deal');
     expect(res.status).toBe(200);
     const d = (await res.json()) as { options: { token: string }[]; cuesLeft: number };
     expect(d.options).toHaveLength(3);
@@ -207,7 +209,7 @@ describe('give routes', () => {
     expect(await ok.json()).toMatchObject({ ok: true });
 
     w.as(undefined);
-    expect((await w.get('/api/deal')).status).toBe(401);
+    expect((await w.post('/api/deal')).status).toBe(401);
     expect((await w.post('/api/cue', { token: 'abc', text: 'ember' })).status).toBe(401);
   });
 });
@@ -220,7 +222,7 @@ describe('fresh routes', () => {
     expect(await empty.json()).toEqual({ cue: null, remaining: 0 });
 
     w.as(BOB);
-    const d = (await (await w.get('/api/deal')).json()) as { options: { token: string }[] };
+    const d = (await (await w.post('/api/deal')).json()) as { options: { token: string }[] };
     const made = (await (await w.post('/api/cue', { token: d.options[0]!.token, text: 'ember' })).json()) as { cueId: string };
 
     w.as(ALICE);
@@ -366,6 +368,25 @@ describe('internal endpoints', () => {
     expect(w.reddit.posts).toHaveLength(2);
     expect(w.reddit.stickies).toHaveLength(2);
     expect((await getDay(w.kv, 1))?.commentId).toBe('t1_c2');
+  });
+
+  it('on-post-delete accepts a bare post id (no t3_ prefix)', async () => {
+    const w = await seeded();
+    expect((await w.post('/internal/triggers/on-post-delete', { postId: '' })).status).toBe(400);
+    const del = await w.post('/internal/triggers/on-post-delete', { postId: 'post1', type: 'PostDelete' });
+    expect(del.status).toBe(200);
+    expect(await del.json()).toEqual({ day: 1 });
+    expect((await getDay(w.kv, 1))?.postId).toBeUndefined();
+  });
+
+  it('post-now failure → 200 with an error toast, logged', async () => {
+    const w = world();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(w.reddit, 'submitDailyPost').mockRejectedValue(new Error('reddit down'));
+    const res = await w.post('/internal/menu/post-now', { location: 'subreddit', targetId: 't5_x' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ showToast: "Couldn't post today's palette. Check the app logs." });
+    expect(log).toHaveBeenCalled();
   });
 });
 

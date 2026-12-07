@@ -74,8 +74,7 @@ export function createApp(deps: Deps, opts: AppOptions = {}): Hono {
   app.post('/api/guess', async (c) => c.json(await submitGuess(deps, guessBody(await json(c)))));
   app.get('/api/crowd/:id', async (c) => c.json(await getCrowd(deps, idParam(c.req.param('id')))));
 
-  // Giving a cue. Dealing spends one of the day's deals; POST is accepted as well as GET.
-  app.get('/api/deal', async (c) => c.json(await deal(deps)));
+  // Giving a cue. Dealing spends one of the day's deals, so it is POST only.
   app.post('/api/deal', async (c) => {
     emptyBody(await json(c));
     return c.json(await deal(deps));
@@ -121,8 +120,9 @@ export function createApp(deps: Deps, opts: AppOptions = {}): Hono {
         navigateTo: postUrl(deps.ctx().subredditName, postId),
       });
     } catch (e) {
+      // 200 so the client shows the toast; the failure itself is in the logs.
       console.error('post-now failed', e);
-      return c.json<UiResponse>({ showToast: "Couldn't post today's palette. Check the app logs." }, 500);
+      return c.json<UiResponse>({ showToast: "Couldn't post today's palette. Check the app logs." });
     }
   });
 

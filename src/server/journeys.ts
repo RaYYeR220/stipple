@@ -45,7 +45,8 @@ export function createJourneys(kv: Kv, client: JourneyClient): TelemetryPort {
     } catch (e) {
       console.error('journey start failed', e);
     }
-    await kv.set(key, id);
+    // A concurrent first dot may have stored its journey meanwhile: the stored one wins.
+    if (!(await kv.set(key, id, { nx: true }))) return (await kv.get(key)) ?? id;
     await kv.expire(key, JOURNEY_TTL_S);
     return id;
   }

@@ -57,6 +57,20 @@ describe('journeys', () => {
     expect(calls.find((c) => c.op === 'end')?.req).toMatchObject({ game: { win: false, score: WIN_SCORE - 1 } });
   });
 
+  it('concurrent first dots share one stored journey id', async () => {
+    const kv = new MemoryKv();
+    let n = 0;
+    const { client, calls } = fakeClient();
+    const j = createJourneys(kv, { ...client, startJourney: async () => ({ journeyId: `j${++n}`, receipt: VALID }) });
+    await Promise.all([j.dotPlaced({ day: 1, uid: 't2_a', slot: 0, total: null }), j.dotPlaced({ day: 1, uid: 't2_a', slot: 0, total: null })]);
+    await j.dotPlaced({ day: 1, uid: 't2_a', slot: 1, total: null });
+    expect(n).toBe(2);
+    const stored = await kv.get('jr:1:t2_a');
+    const ids = calls.filter((c) => c.op === 'progress').map((c) => (c.req as { journeyId: string }).journeyId);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids)).toEqual(new Set([stored]));
+  });
+
   it('not allowlisted: one start attempt per player-day, nothing else sent, nothing thrown', async () => {
     const kv = new MemoryKv();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});

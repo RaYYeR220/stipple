@@ -62,12 +62,15 @@ export function emptyBody(b: unknown): void {
   exact(b, {}, 'no body');
 }
 
-/** Devvit's onPostDelete payload: only `postId` is read; its other fields are the platform's. */
+/**
+ * Devvit's onPostDelete payload: only `postId` is read (its other fields are the platform's).
+ * A bare id gets its `t3_` prefix, so a deletion is never missed over the id format.
+ */
 export function postDeleteBody(b: unknown): string {
   if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new HttpError(400, 'expected { postId }');
   const { postId } = b as Record<string, unknown>;
-  if (typeof postId !== 'string' || !postId.startsWith('t3_') || postId.length > MAX_ID) throw new HttpError(400, 'postId must be a t3_ id');
-  return postId;
+  if (typeof postId !== 'string' || postId === '' || postId.length > MAX_ID) throw new HttpError(400, 'postId must be a post id');
+  return postId.startsWith('t3_') ? postId : `t3_${postId}`;
 }
 
 /** Optional positive integer query parameter. */

@@ -95,7 +95,10 @@ export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessR
   const saved = await saveProgress(deps, dc, uid, slots);
   const res = saved.slots[slot];
   if (!res) throw new Error(`slot ${slot} of day ${dc.n} did not resolve for ${uid}`);
-  if (placed) await track(deps, { day: dc.n, uid, slot, total: saved.done ? saved.total : null });
-  const [st, pct] = await Promise.all([streak(deps.kv, uid, dc.today), dayPercentile(deps, dc, uid, saved)]);
+  const [st, pct] = await Promise.all([
+    streak(deps.kv, uid, dc.today),
+    dayPercentile(deps, dc, uid, saved),
+    placed ? track(deps, { day: dc.n, uid, slot, total: saved.done ? saved.total : null }) : undefined,
+  ]);
   return { result: res, crowd: view.snap, total: saved.done ? saved.total : null, percentile: pct, streak: st };
 }
