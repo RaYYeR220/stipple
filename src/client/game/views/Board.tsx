@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { BoardRow } from '../../../shared/types';
 import { api, errorText } from '../../api';
-import { fmt } from '../text';
+import { dayBoard, fmt } from '../text';
 
 type Kind = 'day' | 'givers';
 
-const TABS: { kind: Kind; label: string; empty: string; unit: string }[] = [
-  { kind: 'day', label: 'Today', empty: 'No finished palettes yet today. Be the first.', unit: '/ 500' },
+type Tab = { kind: Kind; label: string; empty: string; unit: string };
+
+/** The day tab is "Today", or "This day" on an earlier day's post. */
+const tabs = (earlier: boolean): Tab[] => [
+  { kind: 'day', ...dayBoard(earlier), unit: '/ 500' },
   {
     kind: 'givers',
     label: 'Cuegivers this week',
@@ -15,8 +18,9 @@ const TABS: { kind: Kind; label: string; empty: string; unit: string }[] = [
   },
 ];
 
-/** Leaderboards: the day's totals and this week's cuegivers. */
-export function Board({ day }: { day: number }) {
+/** Leaderboards: the post's day's totals and this week's cuegivers. */
+export function Board({ day, earlier }: { day: number; earlier: boolean }) {
+  const all = tabs(earlier);
   const [kind, setKind] = useState<Kind>('day');
   const [rows, setRows] = useState<Partial<Record<Kind, BoardRow[]>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -36,13 +40,13 @@ export function Board({ day }: { day: number }) {
     };
   }, [kind, day]);
 
-  const tab = TABS.find((t) => t.kind === kind) ?? TABS[0]!;
+  const tab = all.find((t) => t.kind === kind) ?? all[0]!;
   const list = rows[kind];
 
   return (
     <div className="board">
       <div className="tabs" role="tablist" aria-label="Leaderboards">
-        {TABS.map((t) => (
+        {all.map((t) => (
           <button
             key={t.kind}
             type="button"

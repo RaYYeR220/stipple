@@ -72,6 +72,25 @@ body,
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
+/* Under the bar on an earlier day's post: one plain line on what its dots count for, and a quiet link to today's. */
+.earlier {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-3);
+  padding: 2px var(--s-5) 4px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.earlier p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.earlier-link {
+  margin: -8px 0 -8px calc(-1 * var(--s-2));
+}
 .prog {
   display: flex;
   align-items: center;

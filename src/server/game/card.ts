@@ -4,7 +4,7 @@ import type { CardResponse, SlotResult } from '../../shared/types';
 import type { Deps } from '../ports';
 import { dayCounts, getCue, getDay, streak } from '../store/repo';
 import type { CueRec } from '../store/repo';
-import { SLOTS, loadDay, loadProgress } from './today';
+import { SLOTS, dayLink, loadDay, loadProgress } from './today';
 import type { DayCtx } from './today';
 
 /** The player's five dot colours once the day is done (an author's own cue shows its target). */
@@ -31,11 +31,12 @@ async function yesterday(deps: Deps, n: number): Promise<CardResponse['yesterday
 export async function getCard(deps: Deps, n?: number): Promise<CardResponse> {
   const dc = await loadDay(deps, n);
   const uid = deps.ctx().userId;
-  const [counts, prev, mine, st] = await Promise.all([
+  const [counts, prev, mine, st, link] = await Promise.all([
     dayCounts(deps.kv, dc.n),
     yesterday(deps, dc.n),
     uid === undefined ? null : finishedStrip(deps, dc, uid),
     uid === undefined ? 0 : streak(deps.kv, uid, dc.today),
+    dayLink(deps, dc),
   ]);
-  return { day: dc.n, label: dayLabel(dc.epoch, dc.n), players: counts.players, dots: counts.dots, mine, yesterday: prev, streak: st };
+  return { day: dc.n, label: dayLabel(dc.epoch, dc.n), players: counts.players, dots: counts.dots, mine, yesterday: prev, streak: st, ...link };
 }

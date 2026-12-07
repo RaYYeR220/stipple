@@ -9,7 +9,8 @@ import { Fresh } from './views/Fresh';
 import { Give } from './views/Give';
 import { Mod } from './views/Mod';
 import { Result } from './views/Result';
-import { Bar, Notice, SoundToggle } from './ui';
+import { EARLIER_RESULT_NOTE, isEarlier } from './text';
+import { Bar, EarlierDay, Notice, SoundToggle } from './ui';
 
 export type Screen = 'play' | 'result' | 'give' | 'fresh' | 'atlas' | 'board' | 'mod';
 /** A screen, or `home`: the day's palette, or its result once it is done. */
@@ -145,7 +146,7 @@ export function App() {
   } else if (screen === 'atlas') {
     body = <Atlas />;
   } else if (screen === 'board') {
-    body = <Board day={today.day} />;
+    body = <Board day={today.day} earlier={isEarlier(today)} />;
   } else {
     body = today.isMod ? <Mod /> : <Notice>The mod desk is for this subreddit’s moderators.</Notice>;
   }
@@ -172,6 +173,7 @@ export function App() {
           )
         }
       />
+      {home && isEarlier(today) ? <EarlierDay note={EARLIER_RESULT_NOTE} url={today.todayPostUrl} /> : null}
       <main className={`view${screen === 'atlas' || screen === 'fresh' ? '' : ' view-scroll'}`}>{body}</main>
     </div>
   );

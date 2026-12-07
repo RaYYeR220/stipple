@@ -3,11 +3,12 @@ import '../styles/tokens.css';
 import '../styles/inline.css';
 import type { CardResponse, PaintingResponse } from '../../shared/types';
 import { ApiError, api } from '../api';
+import { dotCount, dotsWord, isEarlier, paintingExtra, playLabel } from '../game/text';
 import { nameOfHex } from '../lib/hexName';
 import { watchVisible } from '../lib/visible';
 import { Painting } from '../painting/Painting';
 import { pctShort } from '../painting/coverage';
-import { loggedIn, openGame, postDay, promptLogin, reducedMotion } from '../platform';
+import { loggedIn, navigate, openGame, postDay, promptLogin, reducedMotion } from '../platform';
 import { onDayPing } from '../realtime';
 import { BareField } from './bareField';
 
@@ -15,7 +16,8 @@ import { BareField } from './bareField';
  * The inline feed card: vanilla, no WebGL, taps only. Its one living object is the community
  * painting: every revealed dot from past days, each a window onto the field. Before the player
  * finishes it never shows a target or a crowd position of today; after, their five colours,
- * their score, and their own dots ringed on the painting.
+ * their score, and their own dots ringed on the painting. An earlier day's post says "this day",
+ * leaves the player's late dots off the painting and links to today's post.
  */
 
 const SLOTS = 5;
@@ -23,6 +25,7 @@ const SLOTS = 5;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, one: string) => `${fmt(n)} ${n === 1 ? one : `${one}s`}`;
+const earlier = (): boolean => card !== null && isEarlier(card);
 const easeOut = (k: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
 
 let card: CardResponse | null = null;
@@ -56,7 +59,8 @@ function wide(text: string): HTMLSpanElement {
 function renderStatus(): void {
   if (!card) return;
   const el = $('status');
-  const count = card.dots > 0 ? `${plural(card.dots, 'dot')} today` : 'Be the first dot today';
+  const past = earlier();
+  const count = dotCount(card.dots, past);
   if (card.mine) {
     const score = document.createElement('span');
     score.className = 'score';
@@ -67,18 +71,23 @@ function renderStatus(): void {
     el.replaceChildren(score, wide(` · ${count}`));
     return;
   }
-  const live = document.createElement('i');
-  live.className = 'live';
-  live.setAttribute('aria-hidden', 'true');
   const text = document.createElement('span');
   if (card.dots > 0) {
     const b = document.createElement('b');
     b.textContent = fmt(card.dots);
-    text.append(b, card.dots === 1 ? ' dot today' : ' dots today');
+    text.append(b, ` ${dotsWord(card.dots, past)}`);
   } else {
     text.textContent = count;
   }
-  el.replaceChildren(live, text);
+  // The live dot pulses only while the day is open: an earlier day's count no longer moves.
+  if (past) {
+    el.replaceChildren(text);
+  } else {
+    const live = document.createElement('i');
+    live.className = 'live';
+    live.setAttribute('aria-hidden', 'true');
+    el.replaceChildren(live, text);
+  }
   if (card.streak > 0) el.append(wide(` · ${fmt(card.streak)}-day streak`));
 }
 
@@ -88,6 +97,11 @@ function renderNum(k = 1): void {
   const l = $('covl');
   if (!paint || !card) return;
   if (paint.days === 0) {
+    if (earlier()) {
+      b.textContent = '';
+      l.textContent = 'The painting fills in as each day ends';
+      return;
+    }
     b.textContent = card.day === 1 ? 'Day 1' : '';
     l.textContent = card.day === 1 ? 'the painting starts with today’s dots' : 'The painting starts with today’s dots';
     return;
@@ -96,8 +110,7 @@ function renderNum(k = 1): void {
   if (b.textContent !== text) b.textContent = text;
   if (l.dataset.set !== '1') {
     l.dataset.set = '1';
-    const extra = card.mine ? ' · your dots join it at 00:00 UTC' : ` · ${plural(paint.dots, 'dot')} over ${plural(paint.days, 'day')}`;
-    l.replaceChildren('of the field painted', wide(extra));
+    l.replaceChildren('of the field painted', wide(paintingExtra(paint, card.mine !== null, earlier())));
   }
 }
 
@@ -112,12 +125,18 @@ function render(c: CardResponse): void {
   renderNum();
   const play = $<HTMLButtonElement>('play');
   play.disabled = false;
-  play.textContent = c.mine ? 'See the crowd' : 'Play today’s five';
+  play.textContent = playLabel(c.mine !== null, isEarlier(c));
   document.body.classList.toggle('is-done', c.mine !== null);
+  if (isEarlier(c)) $('slots').setAttribute('aria-label', 'This day’s five cues');
+  const link = $<HTMLButtonElement>('to-today');
+  link.hidden = !(isEarlier(c) && c.todayPostUrl);
 }
 
-/** The art: the painting once it has dots, the bare field before (or if it can't load). */
-function mountArt(p: PaintingResponse | null): void {
+/**
+ * The art: the painting once it has dots, the bare field before (or if it can't load). On an
+ * earlier day the player's dots are not ringed: dots placed after a day never join the painting.
+ */
+function mountArt(p: PaintingResponse | null, past: boolean): void {
   const art = $('art');
   if (!p || p.days === 0 || p.points.length === 0) {
     new BareField(art, reducedMotion);
@@ -125,8 +144,9 @@ function mountArt(p: PaintingResponse | null): void {
     return;
   }
   const painting = new Painting(art, { reduced: reducedMotion, onProgress: (k) => renderNum(k) });
-  painting.setPoints(p.points, p.mine ?? []);
-  painting.setMine(p.mine);
+  const mine = past ? null : p.mine;
+  painting.setPoints(p.points, mine ?? []);
+  painting.setMine(mine);
   art.setAttribute('aria-label', `The community painting: ${plural(p.dots, 'dot')} from ${plural(p.days, 'day')}, ${pctShort(p.coverage)} of the field`);
 }
 
@@ -151,7 +171,7 @@ async function load(): Promise<void> {
   }
   if (!$('art').childElementCount) {
     paint = await paintReq;
-    mountArt(paint);
+    mountArt(paint, earlier());
     renderNum(reducedMotion() ? 1 : 0);
   }
 }
@@ -170,6 +190,10 @@ $('play').addEventListener('click', (e) => {
     return;
   }
   openGame(e, card ? `Stipple #${card.day}` : 'Stipple');
+});
+
+$('to-today').addEventListener('click', () => {
+  if (card?.todayPostUrl) navigate(card.todayPostUrl);
 });
 
 // The live dot's pulse is idle motion too: only while the card is on screen.

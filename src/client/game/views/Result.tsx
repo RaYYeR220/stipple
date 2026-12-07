@@ -11,7 +11,7 @@ import { flyIn } from '../../painting/flyIn';
 import { reducedMotion, store, subredditName, toast } from '../../platform';
 import type { View } from '../App';
 import { useAfter, useCountUp } from '../hooks';
-import { fmt, plural, resultLine, streakText } from '../text';
+import { fmt, isEarlier, plural, resultLine, streakText } from '../text';
 import { Cloud } from './Cloud';
 
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five'];
@@ -24,6 +24,7 @@ const FLY_AFTER_MS = 250;
  * to do next.
  */
 export function Result({ today, go }: { today: TodayResponse; go: (v: View) => void }) {
+  const earlier = isEarlier(today);
   const results = useMemo(() => today.results.filter((r): r is SlotResult => r !== null), [today]);
   const total = today.total ?? results.reduce((s, r) => s + r.match, 0);
   const shownTotal = Math.round(useCountUp(total, true, 700));
@@ -119,14 +120,14 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
           {shownTotal}
         </p>
         <p className="sr-only" aria-live="polite">
-          {announce ? `${total} out of 500 today, ${resultLine(today.percentile, total)}.` : ''}
+          {announce ? `${total} out of 500${earlier ? '' : ' today'}, ${resultLine(today.percentile, total, earlier)}.` : ''}
         </p>
         <p className="r-of">
-          of 500 · <ResultLine percentile={today.percentile} total={total} />
+          of 500 · <ResultLine percentile={today.percentile} total={total} earlier={earlier} />
         </p>
         <p className="streak">
           <i aria-hidden="true" />
-          {streakText(today.streak)}
+          {streakText(today.streak, earlier)}
         </p>
       </section>
 
@@ -160,7 +161,7 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
         </p>
       ) : null}
 
-      <PaintingBand day={today.day} results={results} />
+      <PaintingBand day={today.day} results={results} earlier={earlier} />
 
       <div className="r-act">
         <button type="button" className="btn btn-primary btn-block act" onClick={() => go('give')}>
@@ -197,8 +198,8 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
   );
 }
 
-function ResultLine({ percentile, total }: { percentile: number | null; total: number }) {
-  const text = resultLine(percentile, total);
+function ResultLine({ percentile, total, earlier }: { percentile: number | null; total: number; earlier: boolean }) {
+  const text = resultLine(percentile, total, earlier);
   const m = /^(closer than )(\d+%)(.*)$/.exec(text);
   return m ? (
     <>
@@ -214,12 +215,16 @@ function ResultLine({ percentile, total }: { percentile: number | null; total: n
 /**
  * The community painting with the player's dots flying into it: every dot from past days (never
  * today's crowd), then the player's own dots of this day, which join it for real at 00:00 UTC.
+ * On an earlier day the painting is shown as it is: dots placed after a day never join it.
  */
-function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) {
+function PaintingBand({ day, results, earlier }: { day: number; results: SlotResult[]; earlier: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [paint, setPaint] = useState<PaintingResponse | null | 'error'>(null);
   const [landed, setLanded] = useState(false);
-  const guesses = useMemo(() => results.flatMap((r, k) => (r.guess ? [{ slot: k, p: r.guess }] : [])), [results]);
+  const guesses = useMemo(
+    () => (earlier ? [] : results.flatMap((r, k) => (r.guess ? [{ slot: k, p: r.guess }] : []))),
+    [results, earlier],
+  );
 
   useEffect(() => {
     let live = true;
@@ -236,11 +241,12 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
     };
   }, [day]);
 
-  // The player's dots, as the server has them (`mine`), else as this page does.
+  // The player's dots, as the server has them (`mine`), else as this page does. None on an earlier day.
   const mine: Pt[] = useMemo(() => {
+    if (earlier) return [];
     if (paint && paint !== 'error' && paint.mine && paint.mine.length === guesses.length) return paint.mine;
     return guesses.map((g) => g.p);
-  }, [paint, guesses]);
+  }, [paint, guesses, earlier]);
 
   useEffect(() => {
     const el = host.current;
@@ -252,7 +258,7 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
       reduced: reducedMotion,
       arrivals: false,
       onProgress: (k) => {
-        if (k < 1 || started) return;
+        if (k < 1 || started || earlier) return;
         started = true;
         timer = setTimeout(
           () => {
@@ -273,7 +279,7 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
       cancelFly();
       painting.destroy();
     };
-  }, [paint, guesses, mine]);
+  }, [paint, guesses, mine, earlier]);
 
   const gain = paint && paint !== 'error' ? coverageGain(paint.points, paint.dots, mine) : null;
   const before = paint && paint !== 'error' ? paint.coverage : 0;
@@ -284,6 +290,7 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
   const empty = paint !== null && paint.days === 0;
   let left: string;
   if (!paint) left = 'The painting';
+  else if (earlier) left = empty ? 'The painting fills in as each day ends' : `The painting · ${plural(paint.dots, 'dot')} over ${plural(paint.days, 'day')}`;
   else if (empty) left = landed ? `Your ${n} dots start it at 00:00 UTC` : 'The painting starts with today’s dots';
   else left = landed ? `The painting · with your ${n} dots` : `The painting · ${plural(paint.dots, 'dot')} over ${plural(paint.days, 'day')}`;
   const right = !paint || empty ? '' : landed && gain ? `${pctFine(after)} with yours` : `${pctFine(before)} painted`;

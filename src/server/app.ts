@@ -16,7 +16,7 @@ import { submitGuess } from './game/guess';
 import { getPainting } from './game/painting';
 import { modAction, modAddHouse, modQueue } from './game/mod';
 import { share, subscribe } from './game/share';
-import { getToday } from './game/today';
+import { getToday, postUrl } from './game/today';
 import {
   boardKind,
   cueBody,
@@ -55,9 +55,6 @@ async function json(c: Context): Promise<unknown> {
     throw new HttpError(400, 'body must be JSON');
   }
 }
-
-export const postUrl = (subredditName: string, postId: string): string =>
-  `https://www.reddit.com/r/${subredditName}/comments/${postId.replace(/^t3_/, '')}/`;
 
 /** Every game route over HTTP. Services do the work; this layer parses, validates shapes and maps errors. */
 export function createApp(deps: Deps, opts: AppOptions = {}): Hono {

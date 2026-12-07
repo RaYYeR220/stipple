@@ -606,6 +606,32 @@ describe('getCard', () => {
   });
 });
 
+describe('today and its post, on a day and on an earlier day', () => {
+  it("today's post links to itself once posted; an earlier day links to today's post", async () => {
+    const w = world(2);
+    await seed(w.kv, 1, palette());
+    await seed(w.kv, 2, palette(5));
+    for (const d of [w.d, w.as()]) {
+      expect(await getToday(d)).toMatchObject({ day: 2, today: 2, todayPostUrl: null });
+      expect(await getCard(d)).toMatchObject({ day: 2, today: 2, todayPostUrl: null });
+    }
+    await putDay(w.kv, 2, { n: 2, cueIds: palette(5).map((c) => c.id), createdAt: EPOCH + DAY, postId: 't3_abc12' });
+    const url = 'https://www.reddit.com/r/stipple_test/comments/abc12/';
+    for (const d of [w.d, w.as()]) {
+      expect(await getToday(d)).toMatchObject({ day: 2, today: 2, todayPostUrl: url });
+      expect(await getToday(d, 1)).toMatchObject({ day: 1, today: 2, todayPostUrl: url });
+      expect(await getCard(d, 1)).toMatchObject({ day: 1, today: 2, todayPostUrl: url });
+    }
+  });
+
+  it('an earlier day whose today has no record yet has no link', async () => {
+    const w = world(2);
+    await seed(w.kv, 1, palette());
+    expect(await getToday(w.d, 1)).toMatchObject({ day: 1, today: 2, todayPostUrl: null });
+    expect(await getCard(w.d, 1)).toMatchObject({ day: 1, today: 2, todayPostUrl: null });
+  });
+});
+
 describe('getCrowd', () => {
   it("today's crowd stays hidden until you have placed your own dot", async () => {
     const w = world();

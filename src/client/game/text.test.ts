@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { FIRST_DOTS, creditText, cueDraftProblem, cueReason, dayStanding, matchCaption, resultLine, splitCaption, standing, streakText } from './text';
+import {
+  EARLIER_NOTE,
+  EARLIER_RESULT_NOTE,
+  FIRST_DOTS,
+  creditText,
+  cueDraftProblem,
+  cueReason,
+  dayBoard,
+  dayStanding,
+  dotCount,
+  dotsWord,
+  isEarlier,
+  matchCaption,
+  paintingExtra,
+  playLabel,
+  playersScope,
+  resultLine,
+  splitCaption,
+  standing,
+  streakText,
+} from './text';
 
 describe('reveal copy', () => {
   it('words the reveal caption', () => {
@@ -49,6 +69,70 @@ describe('result copy', () => {
     expect(resultLine(0, 310)).toBe('a solid read');
     expect(resultLine(0, 250)).toBe('a solid read');
     expect(resultLine(0, 59)).toBe('a hard set — tomorrow’s five are new');
+  });
+});
+
+describe('an earlier day never speaks of today', () => {
+  it('knows an earlier day from today', () => {
+    expect(isEarlier({ day: 3, today: 3 })).toBe(false);
+    expect(isEarlier({ day: 2, today: 3 })).toBe(true);
+  });
+
+  it('words the card for today and for an earlier day', () => {
+    expect(playLabel(false, false)).toBe('Play today’s five');
+    expect(playLabel(false, true)).toBe('Play this day’s five');
+    expect(playLabel(true, false)).toBe('See the crowd');
+    expect(playLabel(true, true)).toBe('See the crowd');
+    expect(dotCount(12, false)).toBe('12 dots today');
+    expect(dotCount(1, false)).toBe('1 dot today');
+    expect(dotCount(0, false)).toBe('Be the first dot today');
+    expect(dotCount(1_204, true)).toBe('1,204 dots on this day');
+    expect(dotCount(0, true)).toBe('No dots on this day');
+    expect(dotsWord(1, true)).toBe('dot on this day');
+  });
+
+  it('promises the painting only for today', () => {
+    const p = { dots: 40, days: 2 };
+    expect(paintingExtra(p, true, false)).toBe(' · your dots join it at 00:00 UTC');
+    expect(paintingExtra(p, true, true)).toBe(' · 40 dots over 2 days');
+    expect(paintingExtra(p, false, true)).toBe(' · 40 dots over 2 days');
+    expect(paintingExtra({ dots: 1, days: 1 }, false, false)).toBe(' · 1 dot over 1 day');
+  });
+
+  it('ranks against the day the post is for', () => {
+    expect(playersScope(false)).toBe("today's players");
+    expect(playersScope(true)).toBe("this day's players");
+    expect(matchCaption(94, 81, 40, playersScope(true))).toBe("94% match · closer than 81% of this day's players");
+    expect(dayBoard(false)).toEqual({ label: 'Today', empty: 'No finished palettes yet today. Be the first.' });
+    expect(dayBoard(true)).toEqual({ label: 'This day', empty: 'Nobody finished this palette on its day.' });
+  });
+
+  it('words the result of an earlier day without today or tomorrow', () => {
+    const lines = [
+      resultLine(81, 300, true),
+      resultLine(null, 300, true),
+      resultLine(100, 480, true),
+      resultLine(0, 430, true),
+      resultLine(0, 310, true),
+      resultLine(0, 59, true),
+      streakText(0, true),
+    ];
+    expect(lines).toEqual([
+      'closer than 81% of this day’s players',
+      'too few finished on this day to compare',
+      'closer than everyone who finished on this day',
+      'a sharp eye',
+      'a solid read',
+      'a hard set',
+      'Play today’s palette to start a streak',
+    ]);
+    for (const l of lines.slice(0, -1)) expect(l).not.toMatch(/today|tomorrow/i);
+    expect(streakText(4, true)).toBe('4-day streak');
+  });
+
+  it('says plainly what an earlier day’s dots count for, and promises nothing more', () => {
+    expect(EARLIER_NOTE).toBe('This is an earlier day — your dots count for you, not for this day’s crowd.');
+    for (const n of [EARLIER_NOTE, EARLIER_RESULT_NOTE]) expect(n).not.toMatch(/join|00:00|painting|today/i);
   });
 });
 

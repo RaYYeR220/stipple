@@ -1,6 +1,6 @@
 import { dayIndex, dayLabel, dayStartMs } from '../../shared/day';
 import { percentile } from '../../shared/score';
-import type { CuePublic, SlotResult, SlotVia, TodayResponse } from '../../shared/types';
+import type { CuePublic, DayLink, SlotResult, SlotVia, TodayResponse } from '../../shared/types';
 import type { Pt } from '../../shared/field';
 import type { Deps } from '../ports';
 import {
@@ -128,6 +128,15 @@ export async function dayPercentile(deps: Deps, dc: DayCtx, uid: string, p: Prog
   return p.done && p.total !== null ? boardPercentile(deps.kv, dc.n, uid, p.total) : null;
 }
 
+export const postUrl = (subredditName: string, postId: string): string =>
+  `https://www.reddit.com/r/${subredditName}/comments/${postId.replace(/^t3_/, '')}/`;
+
+/** The current day and a link to its post, so an earlier day's post can point players to today's. */
+export async function dayLink(deps: Deps, dc: DayCtx): Promise<DayLink> {
+  const rec = dc.n === dc.today ? dc.day : await getDay(deps.kv, dc.today);
+  return { today: dc.today, todayPostUrl: rec?.postId ? postUrl(deps.ctx().subredditName, rec.postId) : null };
+}
+
 export function cuePublic(c: CueRec): CuePublic {
   const pub: CuePublic = { id: c.id, text: c.text, source: c.source, tier: c.tier };
   if (c.source === 'community' && c.authorName !== undefined) pub.author = { name: c.authorName };
@@ -162,7 +171,8 @@ async function publicCues(deps: Deps, cues: CueRec[]): Promise<CuePublic[]> {
 export async function getToday(deps: Deps, n?: number): Promise<TodayResponse> {
   const dc = await loadDay(deps, n);
   const { userId: uid, username } = deps.ctx();
-  const head = { day: dc.n, label: dayLabel(dc.epoch, dc.n), cues: await publicCues(deps, dc.cues) };
+  const [cues, link] = await Promise.all([publicCues(deps, dc.cues), dayLink(deps, dc)]);
+  const head = { day: dc.n, label: dayLabel(dc.epoch, dc.n), cues, ...link };
   if (uid === undefined) {
     const counts = await dayCounts(deps.kv, dc.n);
     return { ...head, ...counts, results: new Array<null>(SLOTS).fill(null), total: null, percentile: null, streak: 0, loggedIn: false, isMod: false };

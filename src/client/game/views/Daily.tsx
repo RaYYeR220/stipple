@@ -5,7 +5,8 @@ import { api } from '../../api';
 import { store } from '../../platform';
 import { Round } from '../Round';
 import { SLOTS, formatSeen, nextOpen, parseSeen } from '../progress';
-import { Bar, Pips, SoundToggle } from '../ui';
+import { EARLIER_NOTE, isEarlier, playersScope } from '../text';
+import { Bar, EarlierDay, Pips, SoundToggle } from '../ui';
 
 const seenKey = (day: number) => `seen:${day}`;
 
@@ -15,6 +16,7 @@ const seenKey = (day: number) => `seen:${day}`;
  */
 export function Daily({ today, onFinished, barExtra }: { today: TodayResponse; onFinished: () => void; barExtra?: ReactNode }) {
   const day = today.day;
+  const earlier = isEarlier(today);
   const [results, setResults] = useState<(SlotResult | null)[]>(today.results);
   const [seen, setSeen] = useState(() => parseSeen(store.get(seenKey(day))));
   const [slot, setSlot] = useState(() => nextOpen(today.results, seen));
@@ -46,12 +48,13 @@ export function Daily({ today, onFinished, barExtra }: { today: TodayResponse; o
           </>
         }
       />
+      {earlier ? <EarlierDay note={EARLIER_NOTE} url={today.todayPostUrl} /> : null}
       <main className="view">
         <Round
           key={cue.id}
           cue={cue}
           hint={slot === 0 && !hinted}
-          scope="today's players"
+          scope={playersScope(earlier)}
           canPlay={today.loggedIn}
           prefilled={prefilled}
           liveDay={day}

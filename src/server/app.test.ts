@@ -102,7 +102,7 @@ describe('core routes', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const t = (await res.json()) as TodayResponse;
     expect(Object.keys(t).sort()).toEqual(
-      ['cues', 'day', 'dots', 'isMod', 'label', 'loggedIn', 'percentile', 'players', 'results', 'streak', 'total', 'username'].sort(),
+      ['cues', 'day', 'dots', 'isMod', 'label', 'loggedIn', 'percentile', 'players', 'results', 'streak', 'today', 'todayPostUrl', 'total', 'username'].sort(),
     );
     expect(t.day).toBe(1);
     expect(t.label).toBe('Monday, Dec 7');
@@ -114,6 +114,7 @@ describe('core routes', () => {
     }
     expect(t.results).toEqual([null, null, null, null, null]);
     expect(t).toMatchObject({ total: null, percentile: null, streak: 0, players: 0, dots: 0, loggedIn: true, isMod: false, username: 'alice' });
+    expect(t).toMatchObject({ today: 1, todayPostUrl: 'https://www.reddit.com/r/stipple_test/comments/post1/' });
 
     w.as(undefined);
     const anon = (await (await w.get('/api/today')).json()) as TodayResponse;
@@ -170,7 +171,7 @@ describe('play routes', () => {
     const w = await seeded();
     const res = await w.get('/api/card');
     expect(res.status).toBe(200);
-    expect(Object.keys(await res.json()).sort()).toEqual(['day', 'dots', 'label', 'mine', 'players', 'streak', 'yesterday']);
+    expect(Object.keys(await res.json()).sort()).toEqual(['day', 'dots', 'label', 'mine', 'players', 'streak', 'today', 'todayPostUrl', 'yesterday']);
     w.as(undefined);
     expect((await w.get('/api/card')).status).toBe(200);
     expect((await w.get('/api/card?day=x')).status).toBe(400);

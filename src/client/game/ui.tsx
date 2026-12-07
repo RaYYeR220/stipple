@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { sound } from '../audio';
+import { navigate } from '../platform';
 import { fieldHex } from '../../shared/field';
 import type { Pt } from '../../shared/field';
 import type { CuePublic } from '../../shared/types';
-import { creditText } from './text';
+import { TODAY_LINK, creditText } from './text';
 
 /** A small round swatch of a field point. Decorative: the colour name always sits beside it as text. */
 export function Swatch({ pt, target = false }: { pt: Pt; target?: boolean }) {
@@ -43,6 +44,20 @@ export function Bar({ title, onBack, right }: { title?: string | undefined; onBa
       {title ? <h1 className="bar-title display">{title}</h1> : <h1 className="wm display">Stipple</h1>}
       {right ? <div className="bar-right">{right}</div> : null}
     </header>
+  );
+}
+
+/** Under the top bar of an earlier day's post: what its dots count for, and the way to today's post. */
+export function EarlierDay({ note, url }: { note: string; url: string | null }) {
+  return (
+    <div className="earlier">
+      <p>{note}</p>
+      {url ? (
+        <button type="button" className="link earlier-link" aria-label="Open today’s palette" onClick={() => navigate(url)}>
+          <span>{TODAY_LINK}</span>
+        </button>
+      ) : null}
+    </div>
   );
 }
 

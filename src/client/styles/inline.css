@@ -45,6 +45,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* On an earlier day's post: a quiet way to today's. 44 px to tap, pulled into the head's rhythm. */
+.to-today {
+  margin: -4px 0 -16px;
+}
+.to-today[hidden] {
+  display: none;
+}
+
 /* The art: the community painting (or, before it has dots, the bare field). */
 .art {
   position: relative;
