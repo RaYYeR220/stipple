@@ -55,6 +55,7 @@ export function Daily({ today, onFinished, barExtra }: { today: TodayResponse; o
           cue={cue}
           hint={slot === 0 && !hinted}
           scope={playersScope(earlier)}
+          closed={earlier}
           canPlay={today.loggedIn}
           prefilled={prefilled}
           liveDay={day}

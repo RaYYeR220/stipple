@@ -103,6 +103,8 @@ describe('an earlier day never speaks of today', () => {
     expect(playersScope(false)).toBe("today's players");
     expect(playersScope(true)).toBe("this day's players");
     expect(matchCaption(94, 81, 40, playersScope(true))).toBe("94% match · closer than 81% of this day's players");
+    expect(standing(100, 10, playersScope(true), true)).toBe("closer than all of this day's players");
+    expect(standing(100, 10, playersScope(false))).toBe("closer than all of today's players so far");
     expect(dayBoard(false)).toEqual({ label: 'Today', empty: 'No finished palettes yet today. Be the first.' });
     expect(dayBoard(true)).toEqual({ label: 'This day', empty: 'Nobody finished this palette on its day.' });
   });

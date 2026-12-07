@@ -25,6 +25,8 @@ export type RoundProps = {
   tools?: ReactNode;
   /** Whose dots the percentile is against: "today's players". */
   scope: string;
+  /** The crowd is final (an earlier day): the ranking never says "so far". */
+  closed?: boolean;
   canPlay: boolean;
   /** Stores the dot; the server answers with the target and the crowd. */
   lock: (p: Pt) => Promise<GuessResponse>;
@@ -174,7 +176,7 @@ export function Round(props: RoundProps) {
     <div className="round" data-phase={phase}>
       {/* The one live region of a round: the dot while placing, then the score once it shows. */}
       <p className="sr-only" aria-live="polite">
-        {revealing ? (scoreIn && result ? revealSpeech(result, crowd, props.scope) : '') : announce}
+        {revealing ? (scoreIn && result ? revealSpeech(result, crowd, props.scope, props.closed === true) : '') : announce}
       </p>
       <section className="cue" aria-label="Cue">
         <h2 className="cue-word display" style={wordStyle}>
@@ -216,7 +218,7 @@ export function Round(props: RoundProps) {
           </div>
           {result && scoreIn ? (
             <div className="read-reveal">
-              <Reveal result={result} crowd={crowd} scope={props.scope} prefilled={!!prefilled} error={error} />
+              <Reveal result={result} crowd={crowd} scope={props.scope} closed={props.closed === true} prefilled={!!prefilled} error={error} />
             </div>
           ) : null}
         </div>
@@ -279,10 +281,10 @@ function PlaceReadout(props: { cue: CuePublic; hint: boolean; dot: Pt | null; pr
   );
 }
 
-function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: string; prefilled: boolean; error: string | null }) {
+function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: string; closed: boolean; prefilled: boolean; error: string | null }) {
   const { result, crowd } = p;
   const author = result.via === 'author';
-  const rank = crowd ? standing(result.percentile, crowd.n, p.scope) : null;
+  const rank = crowd ? standing(result.percentile, crowd.n, p.scope, p.closed) : null;
   const pct = Math.round(useCountUp(result.match, !author));
   return (
     <div>
@@ -326,11 +328,11 @@ function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: str
 }
 
 /** What the live region says when a reveal's score shows. */
-function revealSpeech(result: SlotResult, crowd: CrowdSnapshot | null, scope: string): string {
+function revealSpeech(result: SlotResult, crowd: CrowdSnapshot | null, scope: string, closed: boolean): string {
   const names = `Target ${nameColour(result.target)}${result.guess ? `, yours ${nameColour(result.guess)}` : ''}.`;
   const split = crowd?.split ? ` ${splitCaption(crowd.split)}.` : '';
   if (result.via === 'author') return `Your cue. The crowd averaged ${result.match}%, and that is your score for this slot. ${names}${split}`;
-  const rank = crowd ? standing(result.percentile, crowd.n, scope) : null;
+  const rank = crowd ? standing(result.percentile, crowd.n, scope, closed) : null;
   return `${result.match}% match. ${rank ? `${curly(rank)}.` : crowd ? `${curly(FIRST_DOTS)}.` : ''} ${names}${split}`;
 }
 

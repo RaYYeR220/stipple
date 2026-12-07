@@ -14,11 +14,14 @@ export function creditText(cue: Pick<CuePublic, 'source' | 'author'>): string {
 /** The honest state for a crowd too small to compare against. */
 export const FIRST_DOTS = "You're one of the first dots on this cue";
 
-/** The second half of the reveal caption; null when the crowd is too small to compare against. */
-export function standing(percentile: number | null, crowdN: number, scope: string): string | null {
+/**
+ * The second half of the reveal caption; null when the crowd is too small to compare against.
+ * `closed`: the crowd is final (an earlier day), so nothing is "so far".
+ */
+export function standing(percentile: number | null, crowdN: number, scope: string, closed = false): string | null {
   if (crowdN < 3 || percentile === null) return null;
   if (percentile <= 0) return 'the crowd was closer on this one';
-  if (percentile >= 100) return `closer than all of ${scope} so far`;
+  if (percentile >= 100) return `closer than all of ${scope}${closed ? '' : ' so far'}`;
   return `closer than ${percentile}% of ${scope}`;
 }
 
