@@ -1,0 +1,89 @@
+# Innocent words that combine into something offensive, as a two-word cue.
+# Read by tools/build-bank.ts (the LDNOOBW two-word phrases are added too).
+# Two lower-case words per line.
+
+# Sexual innuendo.
+cream pie
+pearl necklace
+glory hole
+money shot
+meat curtains
+beef curtains
+fish flaps
+love juice
+love stick
+meat stick
+meat flute
+trouser snake
+pocket rocket
+rim job
+foot job
+nut sack
+cock ring
+sex toy
+lap dance
+pole dance
+pole dancer
+nip slip
+morning wood
+baby gravy
+man juice
+man meat
+wet beaver
+hairy beaver
+muff dive
+hard on
+knob end
+bell end
+camel toe
+tea bagging
+blow job
+hand job
+wet dream
+
+# Racist and ableist slurs made of ordinary words.
+jungle bunny
+porch monkey
+moon cricket
+tar baby
+spear chucker
+camel jockey
+sand monkey
+slant eye
+slant eyes
+rag head
+towel head
+wet back
+short bus
+uncle tom
+half breed
+trailer trash
+welfare queen
+window licker
+master race
+race war
+
+# Violence, self-harm and atrocity.
+gas chamber
+final solution
+ethnic cleansing
+school shooting
+school shooter
+mass shooting
+mass grave
+twin towers
+burning cross
+cross burning
+dead baby
+dead babies
+dead kid
+body bag
+slit wrist
+slit wrists
+cut wrist
+cut wrists
+self harm
+hang yourself
+crack pipe
+meth head
+coke head

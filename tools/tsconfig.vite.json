@@ -6,6 +6,7 @@
     "types": ["node"],
     "rootDir": ".."
   },
-  "include": ["../vite.config.ts"],
-  "exclude": []
+  "include": ["../vite.config.ts", "./build-bank.ts"],
+  "exclude": [],
+  "references": [{ "path": "./tsconfig.shared.json" }, { "path": "./tsconfig.server.json" }]
 }
