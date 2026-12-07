@@ -13,6 +13,8 @@ export const keys = {
   poolPending: 'pool:pending',
   bankUsed: 'bank:used',
   atlas: 'atlas',
+  /** Per-day guard (set nx + expiry) around assembling and posting. */
+  dailyLock: (n: number) => `lock:daily:${n}`,
   deal: (uid: string) => `deal:${uid}`,
   cueDay: (n: number, uid: string) => `cueday:${n}:${uid}`,
   flags: (id: string) => `flags:${id}`,
