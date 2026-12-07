@@ -4,7 +4,9 @@ import { isLight, loupePlacement } from './geometry';
 import { fieldRgb8 } from './renderCPU';
 
 /** How far above the finger the disc sits: further for a fingertip than for a cursor. */
-const OFFSET = { touch: 100, mouse: 72 } as const;
+const OFFSET = { touch: 118, mouse: 98 } as const;
+
+export type LoupeAt = { x: number; y: number; side: boolean; bottom: number };
 
 /**
  * The loupe: a large swatch of the colour under the finger plus its name, offset above the finger
@@ -13,7 +15,8 @@ const OFFSET = { touch: 100, mouse: 72 } as const;
 export class LoupeControl {
   constructor(private readonly el: HTMLElement) {}
 
-  show(cx: number, cy: number, p: Pt, pointerType: string): void {
+  /** Shows it for the point under (cx, cy); returns where it went (client px). */
+  show(cx: number, cy: number, p: Pt, pointerType: string): LoupeAt {
     const el = this.el;
     const [r, g, b] = fieldRgb8(p.x, p.y);
     el.style.setProperty('--loupe-colour', `rgb(${r} ${g} ${b})`);
@@ -35,6 +38,7 @@ export class LoupeControl {
     });
     el.style.transform = `translate3d(${Math.round(pos.x)}px, ${Math.round(pos.y)}px, 0)`;
     el.classList.add('on');
+    return { ...pos, bottom: pos.y + el.offsetHeight };
   }
 
   hide(): void {

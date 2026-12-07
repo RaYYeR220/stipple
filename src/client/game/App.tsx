@@ -84,7 +84,7 @@ export function App() {
   if (error) {
     return (
       <div className="app">
-        <Bar title="Stipple" />
+        <Bar />
         <main className="view view-scroll">
           <Notice>{error.status === 404 ? 'This palette isn’t up yet. A new one posts every day at 00:00 UTC.' : error.text}</Notice>
         </main>
@@ -95,7 +95,7 @@ export function App() {
   if (!today || !screen) {
     return (
       <div className="app">
-        <Bar title="Stipple" />
+        <Bar />
         <main className="view">
           <div className="loading" aria-busy="true">
             <span className="sr-only">Loading today’s palette</span>
@@ -106,16 +106,25 @@ export function App() {
   }
 
   const home = screen === 'play' || screen === 'result';
-  const sub = `#${today.day} · ${today.label}`;
-  const right =
+  const modLink =
     today.isMod && screen !== 'mod' ? (
-      <button type="button" className="btn btn-quiet btn-small" onClick={() => show('mod')}>
+      <button type="button" className="btn btn-quiet btn-small bar-mod" onClick={() => show('mod')}>
         Mod desk
       </button>
     ) : null;
+  const locked = NEEDS_LOGIN.has(screen) && !today.loggedIn && !loggedIn();
+
+  // The daily round carries its own bar (its pips follow the slot).
+  if (screen === 'play') {
+    return (
+      <div className="app is-play">
+        <Daily today={today} onFinished={() => go('home')} barExtra={modLink} />
+      </div>
+    );
+  }
 
   let body;
-  if (NEEDS_LOGIN.has(screen) && !today.loggedIn && !loggedIn()) {
+  if (locked) {
     body = (
       <Notice
         action={
@@ -127,8 +136,6 @@ export function App() {
         Log in to Reddit to {screen === 'give' ? 'leave a cue' : screen === 'fresh' ? 'play fresh cues' : 'use the mod desk'}.
       </Notice>
     );
-  } else if (screen === 'play') {
-    body = <Daily today={today} onFinished={() => go('home')} />;
   } else if (screen === 'result') {
     body = <Result today={today} go={go} />;
   } else if (screen === 'give') {
@@ -145,8 +152,23 @@ export function App() {
 
   return (
     <div className={`app is-${screen}`}>
-      <Bar title={TITLES[screen]} sub={home ? sub : undefined} onBack={home ? undefined : () => go('home')} right={right} />
-      <main className={`view${screen === 'play' || screen === 'atlas' || screen === 'fresh' ? '' : ' view-scroll'}`}>{body}</main>
+      <Bar
+        title={home ? undefined : TITLES[screen]}
+        onBack={home ? undefined : () => go('home')}
+        right={
+          home ? (
+            <>
+              {modLink}
+              <span className="bar-day">
+                #{today.day} · {today.label}
+              </span>
+            </>
+          ) : (
+            modLink
+          )
+        }
+      />
+      <main className={`view${screen === 'atlas' || screen === 'fresh' ? '' : ' view-scroll'}`}>{body}</main>
     </div>
   );
 }

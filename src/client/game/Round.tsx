@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Pt } from '../../shared/field';
 import { nameColour } from '../../shared/namer';
 import type { CrowdSnapshot, CuePublic, GuessResponse, SlotResult } from '../../shared/types';
@@ -10,16 +10,17 @@ import { newPoints } from '../field/geometry';
 import { throttle } from '../lib/throttle';
 import { promptLogin, reducedMotion } from '../platform';
 import { onDayPing } from '../realtime';
+import { useAfter, useCountUp } from './hooks';
 import { FIRST_DOTS, splitCaption, standing } from './text';
 import { Credit, Swatch } from './ui';
 
 export type RoundProps = {
   cue: CuePublic;
-  /** Left of the credit line, e.g. "1 / 5". */
+  /** Beside the credit, e.g. "3 more". */
   meta?: ReactNode;
-  /** One-time hint under the cue text (placement only). */
-  hint?: ReactNode;
-  /** Extra controls on the cue card (Flag). */
+  /** First-time hint while nothing is placed yet. */
+  hint?: boolean;
+  /** Extra controls under the cue (Flag). */
   tools?: ReactNode;
   /** Whose dots the percentile is against: "today's players". */
   scope: string;
@@ -28,7 +29,7 @@ export type RoundProps = {
   lock: (p: Pt) => Promise<GuessResponse>;
   /** Already resolved without a dot placed now: reveal at once (Fresh cues, or the player's own cue). */
   prefilled?: SlotResult | null;
-  nextLabel: string;
+  nextLabel: ReactNode;
   onNext: () => void;
   /** Day whose realtime pings bring new dots into an open reveal. */
   liveDay?: number;
@@ -36,37 +37,45 @@ export type RoundProps = {
 
 type Phase = 'place' | 'locking' | 'reveal';
 
-const EMPTY = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches ? 'Point at the field' : 'Touch the field';
-/** Before the crowd lands, the target ring draws in. */
-const RING_LEAD_MS = 450;
+const FINE = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+/** Reveal timeline (ms after Lock): the target draws in, then the crowd rains, then the score. */
+const TARGET_AT = 380;
+const RAIN_AT = 640;
+const SCORE_AT = 1100;
 /** More than this many unseen dots in one refetch (a resampled big crowd) re-lands the crowd instead. */
 const MAX_LIVE_BATCH = 60;
 
 /**
- * One cue, start to end: place a dot (loupe, Lock), then the reveal (target ring, the crowd
- * stippling in, the caption, live arrivals).
+ * One cue, start to end: place a dot on the full field (loupe, Lock), then the reveal: the field
+ * fades to the ground, the target draws in and the crowd rains in as windows onto the field, then
+ * the score, the caption and live arrivals.
  */
 export function Round(props: RoundProps) {
   const { cue, prefilled, lock, canPlay, liveDay } = props;
   const [phase, setPhase] = useState<Phase>(prefilled ? 'reveal' : 'place');
   const [dot, setDot] = useState<Pt | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Pt | null>(null);
   const [announce, setAnnounce] = useState('');
   const [result, setResult] = useState<SlotResult | null>(prefilled ?? null);
   const [crowd, setCrowd] = useState<CrowdSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const layer = useRef<CrowdLayer | null>(null);
   const shown = useRef<Pt[]>([]);
+  const revealing = phase === 'reveal';
+  const scoreIn = useAfter(revealing, prefilled ? SCORE_AT - RAIN_AT : SCORE_AT);
+  const hintIn = useAfter(revealing, 2600);
 
   const onLayer = useCallback((l: CrowdLayer | null) => {
     layer.current = l;
   }, []);
 
-  const land = useCallback((target: Pt, c: CrowdSnapshot, animate: boolean) => {
+  /** Target then crowd; `lead` is how much of the timeline has already passed. */
+  const land = useCallback((target: Pt, c: CrowdSnapshot, lead: number) => {
     const l = layer.current;
     if (!l) return;
-    l.setTarget(target, animate);
-    l.rain(c.points, { delay: animate && !reducedMotion() ? RING_LEAD_MS : 0 });
+    const still = reducedMotion();
+    l.setTarget(target, true, still ? 0 : Math.max(0, TARGET_AT - lead));
+    l.rain(c.points, { delay: still ? 0 : Math.max(0, RAIN_AT - lead) });
     shown.current = c.points;
   }, []);
 
@@ -79,7 +88,7 @@ export function Round(props: RoundProps) {
       .then((c) => {
         if (!live) return;
         setCrowd(c);
-        land(prefilled.target, c, true);
+        land(prefilled.target, c, RAIN_AT);
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -92,7 +101,7 @@ export function Round(props: RoundProps) {
   }, [prefilled, land]);
 
   // Live dots: a ping on this cue refetches its crowd (at most every 2 s) and lands what is new.
-  const revealId = phase === 'reveal' ? result?.cueId : undefined;
+  const revealId = revealing ? result?.cueId : undefined;
   useEffect(() => {
     if (revealId === undefined || liveDay === undefined) return;
     let live = true;
@@ -134,7 +143,7 @@ export function Round(props: RoundProps) {
       setResult(res.result);
       setCrowd(res.crowd);
       setPhase('reveal');
-      land(res.result.target, res.crowd, true);
+      land(res.result.target, res.crowd, 0);
       // Keyboard flow: Enter again goes on to the next cue.
       requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.round .next')?.focus({ preventScroll: true }));
     } catch (e) {
@@ -149,28 +158,32 @@ export function Round(props: RoundProps) {
     setAnnounce(`Your dot: ${nameColour(p)}`);
   };
   const onPreview = (p: Pt | null) => {
-    const n = p ? nameColour(p) : null;
-    setPreview((old) => (old === n ? old : n));
+    setPreview((old) => (old && p && old.x === p.x && old.y === p.y ? old : p));
   };
 
-  const placing = phase !== 'reveal';
+  const placing = !revealing;
   const yourDot = placing ? dot : (result?.guess ?? null);
+  // The cue word fits its line: shorter words set larger, up to the display size.
+  const wordStyle = { '--len': Math.max(4, cue.text.length) } as CSSProperties;
 
   return (
     <div className="round" data-phase={phase}>
       <section className="cue" aria-label="Cue">
+        <h2 className="cue-word display" style={wordStyle}>
+          {cue.text}
+        </h2>
         <div className="cue-meta">
-          {props.meta ? <span className="cue-step">{props.meta}</span> : null}
           <Credit cue={cue} />
+          {props.meta ? <span className="cue-step">{props.meta}</span> : null}
           {props.tools ? <span className="cue-tools">{props.tools}</span> : null}
         </div>
-        <h2 className="cue-text">{cue.text}</h2>
-        <p className="cue-hint">{placing && props.hint ? props.hint : ' '}</p>
       </section>
 
-      <div className="stage">
+      <div className="plate">
         <Field
           interactive={phase === 'place'}
+          faded={revealing}
+          peek={revealing}
           value={yourDot}
           onChange={onChange}
           onPreview={onPreview}
@@ -178,99 +191,142 @@ export function Round(props: RoundProps) {
           onLayer={onLayer}
           label={`Colour field for “${cue.text}”. Hue runs left to right, light to dark top to bottom. Arrow keys move your dot, Shift moves faster, Enter locks it in.`}
         />
+        <span className={`peek-hint${hintIn ? ' on' : ''}`} aria-hidden="true">
+          Hold to see the field
+        </span>
       </div>
 
-      <section className="dock" aria-label={placing ? 'Your dot' : 'Reveal'}>
-        {placing ? (
-          <>
-            <div className="readout">
-              <span className="readout-label">{preview ? 'colour' : dot ? 'your dot' : ' '}</span>
-              <span className={`readout-value${!preview && !dot ? ' is-empty' : ''}`}>{preview ?? (dot ? nameColour(dot) : EMPTY)}</span>
-            </div>
+      <section className="bot" aria-label={placing ? 'Your dot' : 'Reveal'}>
+        <div className="read">
+          <div className={`read-place${placing || !scoreIn ? '' : ' hide'}`} aria-hidden={!placing}>
+            <PlaceReadout cue={cue} hint={props.hint === true} dot={yourDot} preview={placing ? preview : null} locked={!placing} />
             <span className="sr-only" aria-live="polite">
               {announce}
             </span>
-            {error ? (
+            {error && placing ? (
               <p className="error" role="alert">
                 {error}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="btn btn-primary btn-block lock"
-              disabled={!dot || phase === 'locking'}
-              onClick={() => void lockIn()}
-            >
-              {phase === 'locking' ? 'Locking in…' : canPlay ? 'Lock in' : 'Log in to lock in'}
-            </button>
-          </>
-        ) : result ? (
-          <Reveal
-            result={result}
-            crowd={crowd}
-            scope={props.scope}
-            prefilled={!!prefilled}
-            error={error}
-            nextLabel={props.nextLabel}
-            onNext={props.onNext}
-          />
-        ) : null}
+          </div>
+          {result && scoreIn ? (
+            <div className="read-reveal">
+              <Reveal result={result} crowd={crowd} scope={props.scope} prefilled={!!prefilled} error={error} />
+            </div>
+          ) : null}
+        </div>
+        {placing ? (
+          <button type="button" className="btn btn-primary act lock" disabled={!dot || phase === 'locking'} onClick={() => void lockIn()}>
+            {phase === 'locking' ? 'Locking in…' : canPlay ? 'Lock in' : 'Log in to lock in'}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary act next" onClick={props.onNext}>
+            {props.nextLabel}
+          </button>
+        )}
       </section>
     </div>
   );
 }
 
-function Reveal(p: {
-  result: SlotResult;
-  crowd: CrowdSnapshot | null;
-  scope: string;
-  /** The slot came already resolved: say how. */
-  prefilled: boolean;
-  error: string | null;
-  nextLabel: string;
-  onNext: () => void;
-}) {
+/** Under the field while placing: the colour's name, or how to start. */
+function PlaceReadout(props: { cue: CuePublic; hint: boolean; dot: Pt | null; preview: Pt | null; locked: boolean }) {
+  const { cue, hint, dot, preview } = props;
+  const p = preview ?? dot;
+  if (!p) {
+    return (
+      <>
+        <p className="nm is-empty">
+          {hint ? (
+            <>
+              Drop a dot where <i>{cue.text}</i> lives
+            </>
+          ) : FINE ? (
+            'Click the field to drop your dot'
+          ) : (
+            'Press and drag on the field'
+          )}
+        </p>
+        <p className="hl">{FINE ? 'Hover to read a colour · arrows nudge · Enter locks' : 'The loupe shows the colour under your finger'}</p>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="nm">{nameColour(p)}</p>
+      <p className="hl">
+        {props.locked
+          ? 'Your dot, locked in'
+          : preview
+            ? FINE
+              ? 'Click to drop your dot here'
+              : 'Let go to drop your dot'
+            : FINE
+              ? 'Lock it in, or click to move it'
+              : 'Lock it in, or drag to fine-tune'}
+      </p>
+    </>
+  );
+}
+
+function Reveal(p: { result: SlotResult; crowd: CrowdSnapshot | null; scope: string; prefilled: boolean; error: string | null }) {
   const { result, crowd } = p;
   const author = result.via === 'author';
   const rank = crowd ? standing(result.percentile, crowd.n, p.scope) : null;
+  const pct = Math.round(useCountUp(result.match, !author));
+  return (
+    <div aria-live="polite">
+      {author ? (
+        <>
+          <p className="pct-alt display">Your cue</p>
+          <p className="cap">
+            Here’s how the crowd read it. They averaged <em>{result.match}%</em>, and that’s your score for this slot
+            {crowd ? ` · ${crowd.n} ${crowd.n === 1 ? 'dot' : 'dots'}` : ''}.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="pct">
+            <b className="display" aria-hidden="true">
+              {pct}%
+            </b>
+            <span aria-hidden="true">match</span>
+            <span className="sr-only">{result.match}% match</span>
+          </p>
+          <p className="cap">{rank ? <Standing text={curly(rank)} /> : crowd ? curly(FIRST_DOTS) : ' '}</p>
+        </>
+      )}
+      <p className="names">
+        <span>
+          <Swatch pt={result.target} target />
+          target <em>{nameColour(result.target)}</em>
+        </span>
+        {result.guess ? (
+          <span>
+            <Swatch pt={result.guess} />
+            yours <em>{nameColour(result.guess)}</em>
+          </span>
+        ) : null}
+      </p>
+      {crowd?.split ? <p className="split">{splitCaption(crowd.split)}.</p> : null}
+      {p.prefilled && result.via === 'fresh' ? <p className="note">You read this one in Fresh cues</p> : null}
+      {p.error ? <p className="error">{p.error}</p> : null}
+    </div>
+  );
+}
+
+/** Straight apostrophes from shared copy, set as typographic ones. */
+const curly = (s: string) => s.replace(/'/g, '’');
+
+/** "closer than 81% of today's players", with the figure in ink. */
+function Standing({ text }: { text: string }) {
+  const m = /^(.*?)(\d+%|all)(.*)$/.exec(text);
+  if (!m) return <>{text}</>;
   return (
     <>
-      <div className="reveal" aria-live="polite">
-        {author ? (
-          <p className="caption">
-            <b>Your cue</b> — here’s how the crowd read it
-          </p>
-        ) : (
-          <p className="caption">
-            <b>{result.match}% match</b>
-            {rank ? <> · {rank}</> : null}
-          </p>
-        )}
-        <p className="names">
-          {result.guess ? (
-            <span>
-              <Swatch pt={result.guess} />
-              Yours: {nameColour(result.guess)}
-            </span>
-          ) : null}
-          <span>
-            <Swatch pt={result.target} target />
-            Target: {nameColour(result.target)}
-          </span>
-        </p>
-        {crowd && !rank && !author ? <p className="note">{FIRST_DOTS}</p> : null}
-        {crowd?.split ? <p className="split">{splitCaption(crowd.split)}</p> : null}
-        {p.prefilled && result.via === 'fresh' ? <p className="note">You read this one in Fresh cues</p> : null}
-        {author ? (
-          <p className="note">
-            The crowd averaged {result.match}% on it. That’s your score for this slot{crowd ? ` · ${crowd.n} dots` : ''}.
-          </p>
-        ) : null}
-        {p.error ? <p className="error">{p.error}</p> : null}
-      </div>
-      <button type="button" className="btn btn-primary btn-block next" onClick={p.onNext}>
-        {p.nextLabel}
-      </button>
+      {m[1]}
+      <em>{m[2]}</em>
+      {m[3]}
     </>
   );
 }

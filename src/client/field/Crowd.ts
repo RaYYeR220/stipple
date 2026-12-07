@@ -1,36 +1,52 @@
 import type { Pt } from '../../shared/field';
+import { fieldLch } from '../../shared/field';
 import { fieldRgb8 } from './renderCPU';
-import { REVEAL_FAILSAFE_MS, clamp, easeOut, isLight, markColour, stippleTiming } from './geometry';
+import { REVEAL_FAILSAFE_MS, clamp, easeOut, markColour, stippleTiming } from './geometry';
 
 /**
  * The overlay canvas over the field: crowd dots (with their stipple-in), live arrivals, the
- * target's double ring, the player's own dot, the press reticle and result pairs.
- * Sizes and timings follow the field spec (dots 2.5-3.5 px, contrast-adaptive 1 px outline).
+ * target, the player's own dot and the press point.
+ *
+ * Every crowd dot is a window onto the field: a small disc filled with the field colour at its own
+ * position. On a reveal the field itself fades to the ground and the windows stay, so the crowd
+ * paints the colour back in. While the field shows under them (a peek) they take a
+ * contrast-adaptive 1 px outline; on the ground only the palest get a faint ink edge.
  */
 
-type Dot = { x: number; y: number; fill: string; line: string; delay: number; dur: number; born?: number };
-type Ripple = { x: number; y: number; line: string; t: number };
+type Dot = { x: number; y: number; fill: string; line: string; pale: boolean; r: number; delay: number; dur: number; born?: number };
+type Ripple = { x: number; y: number; t: number };
 type Pair = { you: Pt | null; target: Pt };
 
 export type CrowdStyle = {
+  /** Crowd dot radius range (px): each dot gets one in [dotR, dotR + dotSpread]. */
   dotR: number;
+  dotSpread: number;
   youR: number;
-  ringR: number;
+  targetR: number;
   /** px a crowd dot falls through while it lands */
   fall: number;
 };
 
-const DEFAULT_STYLE: CrowdStyle = { dotR: 1.5, youR: 6, ringR: 11, fall: 9 };
-const RING_MS = 500;
+const DEFAULT_STYLE: CrowdStyle = { dotR: 2.4, dotSpread: 0.8, youR: 5.5, targetR: 7.5, fall: 10 };
+const RING_MS = 450;
 const LIVE_MS = 240;
 const RIPPLE_MS = 400;
-const INK = 'rgba(18,17,16,.9)';
+const INK = '#121110';
+const INK_SOFT = 'rgba(18,17,16,.75)';
 const WHITE = '#ffffff';
 
 const css = (p: Pt) => {
   const [r, g, b] = fieldRgb8(p.x, p.y);
   return `rgb(${r} ${g} ${b})`;
 };
+
+function hash01(i: number): number {
+  let x = Math.imul((i | 0) + 0x9e3779b9, 0x85ebca6b);
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
 
 export class CrowdLayer {
   private ctx: CanvasRenderingContext2D | null;
@@ -42,7 +58,9 @@ export class CrowdLayer {
   private target: Pt | null = null;
   private ringStart = 0;
   private reticle: Pt | null = null;
+  private leaderFrom: number | null = null;
   private pairs: Pair[] = [];
+  private outlined = false;
   private t0 = 0;
   private raf = 0;
   private force = false;
@@ -84,33 +102,46 @@ export class CrowdLayer {
     this.you = null;
     this.target = null;
     this.reticle = null;
+    this.leaderFrom = null;
     this.pairs = [];
     this.force = false;
     delete this.canvas.dataset.dots;
-    this.redraw();
+    this.kick();
   }
 
   setYou(p: Pt | null): void {
     this.you = p;
-    this.redraw();
+    this.kick();
   }
 
-  setReticle(p: Pt | null): void {
+  /**
+   * The point under a press: a small ring, and a hairline up to the loupe when `leaderFrom` (the
+   * loupe's lower edge, in field px) is given.
+   */
+  setReticle(p: Pt | null, leaderFrom: number | null = null): void {
     this.reticle = p;
-    this.redraw();
+    this.leaderFrom = p ? leaderFrom : null;
+    this.kick();
   }
 
-  /** The target's double ring; it draws itself in unless `animate` is false or motion is reduced. */
-  setTarget(p: Pt | null, animate = true): void {
+  /** The field shows under the dots: give them their contrast-adaptive outline. */
+  setOutlined(on: boolean): void {
+    if (this.outlined === on) return;
+    this.outlined = on;
+    this.kick();
+  }
+
+  /** The target: a filled disc whose double ring draws itself in after `delay` ms (unless reduced). */
+  setTarget(p: Pt | null, animate = true, delay = 0): void {
     this.target = p;
-    this.ringStart = animate && !this.reduced() ? performance.now() : -Infinity;
-    this.redraw();
+    this.ringStart = animate && !this.reduced() ? performance.now() + delay : -Infinity;
+    this.kick();
   }
 
-  /** Result view: each target ring with the player's dot, joined by a hairline. */
+  /** Each target with the player's dot, joined by a hairline. */
   setPairs(pairs: Pair[]): void {
     this.pairs = pairs;
-    this.redraw();
+    this.kick();
   }
 
   /**
@@ -122,7 +153,7 @@ export class CrowdLayer {
     const n = points.length;
     this.dots = points.map((p, rank) => {
       const t = stippleTiming(rank, n, reduced);
-      return { x: p.x, y: p.y, fill: css(p), line: markColour(p), delay: t.delay, dur: t.dur };
+      return this.dot(p, rank, t.delay, t.dur);
     });
     this.ripples = [];
     this.canvas.dataset.dots = String(this.dots.length);
@@ -144,8 +175,10 @@ export class CrowdLayer {
     const now = performance.now();
     const reduced = this.reduced();
     for (const p of points) {
-      this.dots.push({ x: p.x, y: p.y, fill: css(p), line: markColour(p), delay: 0, dur: 1, born: now });
-      if (!reduced) this.ripples.push({ x: p.x, y: p.y, line: markColour(p), t: now });
+      const d = this.dot(p, this.dots.length, 0, 1);
+      d.born = now;
+      this.dots.push(d);
+      if (!reduced) this.ripples.push({ x: p.x, y: p.y, t: now });
     }
     this.canvas.dataset.dots = String(this.dots.length);
     this.kick();
@@ -158,8 +191,18 @@ export class CrowdLayer {
     this.onDone = null;
   }
 
-  private redraw(): void {
-    this.kick();
+  private dot(p: Pt, i: number, delay: number, dur: number): Dot {
+    const { dotR, dotSpread } = this.style;
+    return {
+      x: p.x,
+      y: p.y,
+      fill: css(p),
+      line: markColour(p),
+      pale: fieldLch(p)[0] > 0.84,
+      r: dotR + dotSpread * hash01(i * 31 + Math.round(p.x * 977)),
+      delay,
+      dur,
+    };
   }
 
   private kick(): void {
@@ -175,13 +218,13 @@ export class CrowdLayer {
     const ctx = this.ctx;
     if (!ctx || !this.w) return false;
     const { w, h } = this;
-    const { dotR, fall } = this.style;
+    const { fall } = this.style;
     const reduced = this.reduced();
     ctx.clearRect(0, 0, w, h);
     let busy = false;
     let landing = false;
 
-    // Crowd.
+    // Crowd: windows onto the field.
     for (const d of this.dots) {
       let k: number;
       if (d.born !== undefined) k = clamp((t - d.born) / LIVE_MS, 0, 1);
@@ -193,16 +236,24 @@ export class CrowdLayer {
       }
       if (k <= 0) continue;
       const e = easeOut(k);
-      const x = d.x * w;
       const y = d.y * h - (reduced ? 0 : fall * (1 - e));
+      const r = d.r * (0.6 + 0.4 * e);
       ctx.globalAlpha = e;
-      ctx.beginPath();
-      ctx.arc(x, y, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = d.fill;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = d.line;
-      ctx.stroke();
+      this.seam(d.x * w, r + 1, (x) => {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = d.fill;
+        ctx.fill();
+        if (this.outlined) {
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = d.line;
+          ctx.stroke();
+        } else if (d.pale) {
+          ctx.lineWidth = 0.75;
+          ctx.strokeStyle = 'rgba(18,17,16,.22)';
+          ctx.stroke();
+        }
+      });
     }
     ctx.globalAlpha = 1;
 
@@ -210,26 +261,26 @@ export class CrowdLayer {
     this.ripples = this.ripples.filter((r) => t - r.t < RIPPLE_MS);
     for (const r of this.ripples) {
       const k = clamp((t - r.t) / RIPPLE_MS, 0, 1);
-      ctx.globalAlpha = 0.8 * (1 - k);
+      ctx.globalAlpha = 1 - k;
       ctx.beginPath();
-      ctx.arc(r.x * w, r.y * h, 3 + 13 * easeOut(k), 0, Math.PI * 2);
+      ctx.arc(r.x * w, r.y * h, 3 + 14 * easeOut(k), 0, Math.PI * 2);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = r.line;
+      ctx.strokeStyle = 'rgba(18,17,16,.7)';
       ctx.stroke();
       busy = true;
     }
     ctx.globalAlpha = 1;
 
-    // Result pairs.
     for (const pr of this.pairs) this.drawPair(ctx, pr);
 
-    // Target ring: ink under white, drawn in clockwise from 12 o'clock.
+    // Target: a filled disc with a white-then-ink double ring, drawn in clockwise from 12 o'clock.
     if (this.target) {
       const k = clamp((t - this.ringStart) / RING_MS, 0, 1);
       if (k < 1) busy = true;
-      const { ringR } = this.style;
+      const { targetR } = this.style;
       const ty = this.target.y * h;
-      this.seam(this.target.x * w, ringR + 2, (x) => this.ring(x, ty, ringR, easeOut(k)));
+      const fill = css(this.target);
+      this.seam(this.target.x * w, targetR + 4, (x) => this.drawTarget(ctx, x, ty, targetR, fill, k));
     }
 
     if (this.you) this.drawYou(ctx, this.you, this.style.youR);
@@ -239,16 +290,14 @@ export class CrowdLayer {
       const y = this.reticle.y * h;
       ctx.strokeStyle = markColour(this.reticle);
       ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const [x1, y1, x2, y2] of [
-        [x - 11, y, x - 4, y],
-        [x + 4, y, x + 11, y],
-        [x, y - 11, x, y - 4],
-        [x, y + 4, x, y + 11],
-      ] as const) {
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
+      if (this.leaderFrom !== null && this.leaderFrom < y - 12) {
+        ctx.beginPath();
+        ctx.moveTo(x, Math.max(0, this.leaderFrom));
+        ctx.lineTo(x, y - 5);
+        ctx.stroke();
       }
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -268,43 +317,47 @@ export class CrowdLayer {
     if (x > this.w - r) draw(x - this.w);
   }
 
-  private ring(x: number, y: number, r: number, progress: number): void {
-    const ctx = this.ctx;
-    if (!ctx || progress <= 0) return;
-    const a0 = -Math.PI / 2;
-    const a1 = a0 + Math.PI * 2 * progress;
-    ctx.beginPath();
-    ctx.arc(x, y, r, a0, a1);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, r, a0, a1);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = WHITE;
-    ctx.stroke();
-  }
-
-  private drawYou(ctx: CanvasRenderingContext2D, p: Pt, r: number): void {
-    const y = p.y * this.h;
-    const fill = css(p);
-    const outer = isLight(p) ? 'rgba(18,17,16,.55)' : 'rgba(255,255,255,.6)';
-    this.seam(p.x * this.w, r + 4, (x) => this.dot(ctx, x, y, r, fill, outer));
-  }
-
-  private dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, outer: string): void {
-    ctx.beginPath();
-    ctx.arc(x, y, r + 2.5, 0, Math.PI * 2);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = outer;
-    ctx.stroke();
+  private drawTarget(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, k: number): void {
+    if (k <= 0) return;
+    ctx.globalAlpha = clamp(k * 1.6, 0, 1);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fillStyle = fill;
     ctx.fill();
+    ctx.globalAlpha = 1;
+    const a0 = -Math.PI / 2;
+    const a1 = a0 + Math.PI * 2 * easeOut(k);
     ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 1, a0, a1);
     ctx.strokeStyle = WHITE;
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3, a0, a1);
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
+
+  /** The player's dot: filled, a 2 px white ring, a 1 px ink ring outside it. */
+  private drawYou(ctx: CanvasRenderingContext2D, p: Pt, r: number): void {
+    const y = p.y * this.h;
+    const fill = css(p);
+    this.seam(p.x * this.w, r + 4, (x) => {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = WHITE;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = INK_SOFT;
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    });
   }
 
   private drawPair(ctx: CanvasRenderingContext2D, pr: Pair): void {
@@ -328,7 +381,8 @@ export class CrowdLayer {
       }
       ctx.stroke();
     }
-    this.seam(tx, 10, (x) => this.ring(x, ty, 8, 1));
-    if (pr.you) this.drawYou(ctx, pr.you, 5);
+    const fill = css(pr.target);
+    this.seam(tx, 10, (x) => this.drawTarget(ctx, x, ty, 6, fill, 1));
+    if (pr.you) this.drawYou(ctx, pr.you, 4.5);
   }
 }

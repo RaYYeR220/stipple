@@ -9,19 +9,28 @@ export function Swatch({ pt, target = false }: { pt: Pt; target?: boolean }) {
   return <span className={`sw${target ? ' sw-target' : ''}`} style={{ background: fieldHex(pt) }} aria-hidden="true" />;
 }
 
-/** "house cue", or the author's snoovatar and "cue by u/name". */
+/** "house cue", or the author's snoovatar (or initial) and "cue by u/name". */
 export function Credit({ cue }: { cue: CuePublic }) {
-  const avatar = cue.source === 'community' ? cue.author?.avatarUrl : undefined;
+  const author = cue.source === 'community' ? cue.author : undefined;
   return (
     <span className="credit">
-      {avatar ? <img className="avatar" src={avatar} alt="" width={20} height={20} /> : null}
+      {author?.avatarUrl ? (
+        <img className="avatar" src={author.avatarUrl} alt="" width={18} height={18} />
+      ) : author ? (
+        <span className="avatar is-initial" aria-hidden="true">
+          {author.name.charAt(0).toUpperCase()}
+        </span>
+      ) : null}
       <span>{creditText(cue)}</span>
     </span>
   );
 }
 
-/** The top bar: back (when there is somewhere to go back to), a title, and an optional right slot. */
-export function Bar({ title, sub, onBack, right }: { title: string; sub?: string | undefined; onBack?: (() => void) | undefined; right?: ReactNode }) {
+/**
+ * The top bar. Home screens carry the wordmark; the others a Back button and their title. `right`
+ * holds the day, the progress or a Mod desk link.
+ */
+export function Bar({ title, onBack, right }: { title?: string | undefined; onBack?: (() => void) | undefined; right?: ReactNode }) {
   return (
     <header className="bar">
       {onBack ? (
@@ -29,12 +38,25 @@ export function Bar({ title, sub, onBack, right }: { title: string; sub?: string
           <span aria-hidden="true">‹</span> Back
         </button>
       ) : null}
-      <h1 className="bar-title">
-        {title}
-        {sub ? <span className="bar-sub"> {sub}</span> : null}
-      </h1>
+      {title ? <h1 className="bar-title display">{title}</h1> : <h1 className="wm display">Stipple</h1>}
       {right ? <div className="bar-right">{right}</div> : null}
     </header>
+  );
+}
+
+/** Five pips (played, current, to come) and "2 of 5". */
+export function Pips({ at, done }: { at: number; done: readonly boolean[] }) {
+  return (
+    <span className="prog">
+      <span className="pips" aria-hidden="true">
+        {done.map((d, k) => (
+          <i key={k} className={`pip${d ? ' is-done' : k === at ? ' is-now' : ''}`} />
+        ))}
+      </span>
+      <span>
+        {at + 1} of {done.length}
+      </span>
+    </span>
   );
 }
 

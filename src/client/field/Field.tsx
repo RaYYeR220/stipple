@@ -21,6 +21,10 @@ export type FieldProps = {
   onCommit?: () => void;
   /** The overlay layer for crowds and marks, once mounted (null on unmount). */
   onLayer?: (layer: CrowdLayer | null) => void;
+  /** The field has faded to the ground, leaving only its marks (a reveal, the Atlas). */
+  faded?: boolean;
+  /** While faded: press and hold to bring the field back under the dots. */
+  peek?: boolean;
   /** Accessible name of the field. */
   label: string;
   className?: string;
@@ -95,20 +99,41 @@ export function Field(props: FieldProps) {
     let keyTimer: ReturnType<typeof setTimeout> | undefined;
     const box = () => root.getBoundingClientRect();
     const showLoupe = (p: Pt, type: string) => {
-      const [cx, cy] = toClient(p, box());
-      loupe.show(cx, cy, p, type);
+      const b = box();
+      const [cx, cy] = toClient(p, b);
+      const at = loupe.show(cx, cy, p, type);
+      // A hairline runs from the loupe down to the point, unless the loupe had to move beside it.
+      return at.side ? null : at.bottom - b.top + 4;
     };
+    const point = (p: Pt, type: string) => layer.setReticle(p, showLoupe(p, type));
 
     const update = (e: PointerEvent) => {
       const p = toField(e.clientX + (grab?.[0] ?? 0), e.clientY + (grab?.[1] ?? 0), box());
       pos = p;
       layer.setYou(null);
-      layer.setReticle(p);
-      showLoupe(p, e.pointerType);
+      point(p, e.pointerType);
       latest.current.onPreview?.(p);
+    };
+    // Peek: on a faded field, press and hold to see the colours under the dots.
+    let peeking = false;
+    const peek = (on: boolean) => {
+      if (peeking === on) return;
+      peeking = on;
+      root.classList.toggle('is-peeking', on);
+      layer.setOutlined(on);
     };
     const down = (e: PointerEvent) => {
       const L = latest.current;
+      if (L.faded && L.peek && !L.interactive) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        try {
+          root.setPointerCapture(e.pointerId);
+        } catch {
+          // a peek without capture still ends on pointerup/leave
+        }
+        peek(true);
+        return;
+      }
       if (!L.interactive) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
@@ -132,12 +157,12 @@ export function Field(props: FieldProps) {
         update(e);
       } else if (e.pointerType === 'mouse') {
         const p = toField(e.clientX, e.clientY, box());
-        layer.setReticle(p);
-        showLoupe(p, 'mouse');
+        point(p, 'mouse');
         latest.current.onPreview?.(p);
       }
     };
     const up = (e: PointerEvent) => {
+      peek(false);
       if (!pressing) return;
       pressing = false;
       grab = null;
@@ -150,6 +175,7 @@ export function Field(props: FieldProps) {
       }
     };
     const leave = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') peek(false);
       if (pressing || e.pointerType !== 'mouse') return;
       loupe.hide();
       layer.setReticle(null);
@@ -217,11 +243,14 @@ export function Field(props: FieldProps) {
     layerRef.current?.setReticle(null);
   }, [interactive]);
 
+  const cls = ['field', props.interactive && 'is-interactive', props.faded && 'is-faded', props.faded && props.peek && 'can-peek', props.className]
+    .filter(Boolean)
+    .join(' ');
   return (
     <>
       <div
         ref={rootRef}
-        className={`field${props.interactive ? ' is-interactive' : ''}${props.className ? ` ${props.className}` : ''}`}
+        className={cls}
         role={props.interactive ? 'application' : props.children ? 'group' : 'img'}
         aria-roledescription="colour field"
         aria-label={props.label}
