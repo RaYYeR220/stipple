@@ -119,7 +119,7 @@ export async function saveProgress(deps: Deps, dc: DayCtx, uid: string, slots: (
   }
   if (JSON.stringify(next) !== JSON.stringify(latest)) await putProgress(deps.kv, dc.n, uid, next);
   // The streak just moved: refresh the flair of an opted-in player (never fails the guess).
-  if (next.done && dc.n === dc.today) await applyFlair(deps, uid, deps.ctx().username);
+  if (!latest.done && next.done && dc.n === dc.today) await applyFlair(deps, uid, deps.ctx().username);
   return next;
 }
 

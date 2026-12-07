@@ -70,9 +70,13 @@ export async function freshGuess(deps: Deps, req: FreshGuessRequest): Promise<Gu
   if (cue.authorId === uid) throw new HttpError(403, 'this is your own cue');
   if (cue.status !== 'pending') throw new HttpError(409, 'this cue is no longer in the fresh round');
 
-  const pt = quantizePt({ x, y });
-  const match = matchPct(deltaE(pt, cue.pt));
-  await storeGuess(deps.kv, cueId, uid, pt, match, deps.now());
+  // A repeat returns the stored dot; a new dot must pass the same eligibility the listing applies.
+  if ((await getGuess(deps.kv, cueId, uid)) === undefined) {
+    if (cue.plays >= FRESH_MAX_PLAYS) throw new HttpError(409, 'this cue has enough dots');
+    if ((await deps.kv.hGet(keys.flags(cueId), uid)) !== undefined) throw new HttpError(403, 'you flagged this cue');
+    const pt = quantizePt({ x, y });
+    await storeGuess(deps.kv, cueId, uid, pt, matchPct(deltaE(pt, cue.pt)), deps.now());
+  }
   // The stored dot is the answer, whether this call or an earlier one placed it.
   const stored = await getGuess(deps.kv, cueId, uid);
   if (!stored) throw new Error(`fresh dot on ${cueId} did not store`);

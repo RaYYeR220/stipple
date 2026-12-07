@@ -1,8 +1,7 @@
 import type { Deps } from '../ports';
 import { keys } from '../store/keys';
-import { getCue, streak } from '../store/repo';
 import { dayIndex } from '../../shared/day';
-import { getMeta } from '../store/repo';
+import { getCue, getMeta, streak } from '../store/repo';
 import { HttpError } from './errors';
 
 /** Number of the user's own cues that made a daily palette. */

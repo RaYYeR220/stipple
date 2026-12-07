@@ -68,6 +68,16 @@ async function planPalette(deps: Deps, epoch: number, n: number, bankSrc: readon
     originals.push(c);
   }
 
+  // A forced (mod-featured) cue is taken in any open slot, whatever its tier.
+  for (const c of community.filter((x) => x.forced)) {
+    const i = chosen.findIndex((x) => x === undefined);
+    if (i < 0) break;
+    community.splice(community.indexOf(c), 1);
+    chosen[i] = { ...c, tier: slots[i]!, status: 'featured', day: n };
+    promoted.push(c.id);
+    originals.push(c);
+  }
+
   const recent = await recentAtlasTexts(deps, n);
   const taken = () => chosen.filter((c): c is CueRec => c !== undefined);
   const texts = new Set(taken().map((c) => c.text.toLowerCase()));

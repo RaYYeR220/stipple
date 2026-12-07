@@ -2,6 +2,7 @@ import type { Deps } from '../ports';
 import { keys } from '../store/keys';
 
 const AVATAR_TTL_MS = 24 * 3_600_000;
+const FAIL_TTL_MS = 10 * 60_000;
 
 /** Remembers the display name for a uid (boards show stored names only). */
 export async function rememberUser(deps: Deps): Promise<void> {
@@ -22,7 +23,15 @@ export async function avatarFor(deps: Deps, uid: string, username: string | unde
     if (h.avAt !== undefined && deps.now() - at < AVATAR_TTL_MS) return h.av ? h.av : undefined;
     const name = username ?? h.name;
     if (name === undefined) return undefined;
-    const url = await deps.reddit.snoovatar(name);
+    let url: string | undefined;
+    try {
+      url = await deps.reddit.snoovatar(name);
+    } catch (e) {
+      console.error('snoovatar failed', e);
+      // Remember the failure briefly so an outage is not retried on every row.
+      await deps.kv.hSet(keys.user(uid), { av: '', avAt: String(deps.now() - AVATAR_TTL_MS + FAIL_TTL_MS) });
+      return undefined;
+    }
     await deps.kv.hSet(keys.user(uid), { av: url ?? '', avAt: String(deps.now()) });
     return url;
   } catch (e) {

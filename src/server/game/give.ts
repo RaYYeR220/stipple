@@ -14,6 +14,8 @@ import { HttpError } from './errors';
 export const MAX_CUES_PER_DAY = 3;
 export const MAX_DEALS_PER_DAY = 5;
 export const TOKEN_TTL_MS = 3_600_000;
+/** Cleanup only: counters are keyed by day, so logic never depends on this expiry. */
+const COUNTER_TTL_S = 2 * 86_400;
 const Y_MIN = 0.06;
 const Y_MAX = 0.94;
 const MIN_HUE_GAP = 0.15;
@@ -75,6 +77,7 @@ export async function deal(deps: Deps): Promise<DealResponse> {
   const uid = who(deps);
   const n = await today(deps);
   const count = await deps.kv.incrBy(keys.dealCount(n, uid), 1);
+  await deps.kv.expire(keys.dealCount(n, uid), COUNTER_TTL_S);
   if (count > MAX_DEALS_PER_DAY) {
     await deps.kv.incrBy(keys.dealCount(n, uid), -1);
     throw new HttpError(429, 'no more deals today');
@@ -114,7 +117,9 @@ export async function submitCue(deps: Deps, req: CueRequest): Promise<CueRespons
 
   // Claim the token (single use) before anything is written.
   if ((await deps.kv.hDel(keys.deal(uid), [token])) !== 1) return { ok: false, reason: 'expired' };
-  if ((await deps.kv.incrBy(keys.cueDay(n, uid), 1)) > MAX_CUES_PER_DAY) {
+  const used = await deps.kv.incrBy(keys.cueDay(n, uid), 1);
+  await deps.kv.expire(keys.cueDay(n, uid), COUNTER_TTL_S);
+  if (used > MAX_CUES_PER_DAY) {
     await deps.kv.incrBy(keys.cueDay(n, uid), -1);
     return { ok: false, reason: 'limit' };
   }

@@ -476,3 +476,68 @@ describe('share, flair, subscribe', () => {
     expect(await code(subscribe(w.as()))).toBe(401);
   });
 });
+
+describe('fix round 1', () => {
+  it('repeat guess on a finished day does not re-apply flair', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    await setFlair(w.d, true);
+    for (let i = 0; i < 5; i++) await submitGuess(w.d, { day: 1, slot: i, x: 0.3, y: 0.3 });
+    const n = w.reddit.flairs.length;
+    await submitGuess(w.d, { day: 1, slot: 4, x: 0.3, y: 0.3 });
+    await getToday(w.d);
+    expect(w.reddit.flairs).toHaveLength(n);
+  });
+
+  it('freshGuess rejects a saturated cue (409) and one the caller flagged (403); repeats still return the stored dot', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    const full = await pend(w.kv, { plays: 30 });
+    expect(await code(freshGuess(w.d, { cueId: full, x: 0.4, y: 0.5 }))).toBe(409);
+    const f = await pend(w.kv);
+    await flag(w.d, f);
+    expect(await code(freshGuess(w.d, { cueId: f, x: 0.4, y: 0.5 }))).toBe(403);
+    const ok = await pend(w.kv);
+    const a = await freshGuess(w.d, { cueId: ok, x: 0.4, y: 0.5 });
+    await w.kv.hSet(keys.cue(ok), { plays: '30' });
+    expect((await freshGuess(w.d, { cueId: ok, x: 0.9, y: 0.9 })).result.match).toBe(a.result.match);
+  });
+
+  it('snoovatar failures are cached for ~10 minutes', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    await w.kv.hSet(keys.user('t2_u'), { name: 'uu' });
+    await w.kv.zAdd(keys.board(1), { member: 't2_u', score: 50 });
+    let calls = 0;
+    w.reddit.snoovatar = async () => {
+      calls++;
+      throw new Error('down');
+    };
+    await board(w.d, 'day');
+    await board(w.d, 'day');
+    expect(calls).toBe(1);
+    w.clock.now += 11 * 60_000;
+    await board(w.d, 'day');
+    expect(calls).toBe(2);
+  });
+
+  it('day counters get a cleanup expiry', async () => {
+    const w = world();
+    await seed(w.kv, 1, palette());
+    const r = await deal(w.d);
+    await submitCue(w.d, { token: r.options[0]!.token, text: 'ember' });
+    expect(w.kv.expires.has(keys.dealCount(1, ALICE))).toBe(true);
+    expect(w.kv.expires.has(keys.cueDay(1, ALICE))).toBe(true);
+  });
+
+  it('a forced cue takes any open slot whatever its tier', async () => {
+    const w = world(1, { minPlays: 5 });
+    w.reddit.moderators.add('alice');
+    await setEpoch(w.kv, EPOCH); // Monday: tiers 1,1,1,2,2
+    const id = await pend(w.kv, { plays: 0, tier: 3 });
+    await modAction(w.d, { id, action: 'feature' });
+    const ids = await assemblePalette(w.d, 1);
+    expect(ids).toContain(id);
+    expect((await getCue(w.kv, id))?.status).toBe('featured');
+  });
+});

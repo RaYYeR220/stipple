@@ -48,7 +48,7 @@ export async function pickCommunity(deps: Deps, n: number, max = 3, tiers?: read
     const mean = meanMatch(c);
     // A forced cue with no real mean yet takes the first tier the day has slots for.
     const tier = c.forced && c.plays < minPlays ? (tiers?.[0] ?? 2) : tierFromMean(mean);
-    if (tiers && !tiers.includes(tier)) continue;
+    if (tiers && !tiers.includes(tier) && !c.forced) continue;
     cands.push({ c, mean, tier, forced: c.forced === true });
   }
   cands.sort((a, b) => Number(b.forced) - Number(a.forced) || b.mean - a.mean || a.c.createdAt - b.c.createdAt || (a.c.id < b.c.id ? -1 : 1));
