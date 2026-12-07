@@ -10,17 +10,16 @@
   <body class="inline">
     <main class="card" id="card" aria-labelledby="wordmark">
       <header class="card-head">
-        <h1 class="wordmark" id="wordmark">Stipple</h1>
-        <p class="card-day" id="day">&nbsp;</p>
+        <h1 class="wm display" id="wordmark">Stipple</h1>
+        <p class="meta" id="day">&nbsp;</p>
       </header>
-      <div class="card-field" aria-hidden="true"><div class="pan" id="pan"></div></div>
-      <div class="card-row">
-        <ol class="slots" id="slots" aria-label="Today's five cues"></ol>
-        <div class="card-foot">
-          <p class="card-status" id="status" aria-live="polite">&nbsp;</p>
-          <button class="btn btn-primary card-play" id="play" type="button" disabled>Play</button>
-        </div>
-      </div>
+      <div class="art" id="art" role="img" aria-label="The community painting"></div>
+      <p class="num" id="num"><b class="display" id="cov"></b><span id="covl"></span></p>
+      <footer class="foot">
+        <ol class="slots" id="slots" aria-label="Today’s five cues"></ol>
+        <p class="count" id="status" aria-live="polite"></p>
+        <button class="btn btn-primary play" id="play" type="button" disabled>Play today’s five</button>
+      </footer>
     </main>
     <script type="module" src="./inline/inline.ts"></script>
   </body>

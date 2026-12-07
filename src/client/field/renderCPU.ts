@@ -9,17 +9,9 @@ export function fieldRgb8(x: number, y: number): [number, number, number] {
   return [to8(lin[0]), to8(lin[1]), to8(lin[2])];
 }
 
-/**
- * The field as a low-res ImageData, `w` × `h` pixels sampled at pixel centres (the same sampling
- * as the shader). Smooth enough to upscale with CSS: the field has no edges.
- */
-export function renderFieldCPU(canvas: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  const img = ctx.createImageData(w, h);
-  const d = img.data;
+/** The field as RGBA pixels, `w` × `h`, sampled at pixel centres (the same sampling as the shader). */
+export function fieldPixels(w: number, h: number): Uint8ClampedArray<ArrayBuffer> {
+  const d = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
   for (let j = 0; j < h; j++) {
     const y = (j + 0.5) / h;
     for (let i = 0; i < w; i++) {
@@ -31,7 +23,19 @@ export function renderFieldCPU(canvas: HTMLCanvasElement, w: number, h: number):
       d[k + 3] = 255;
     }
   }
-  ctx.putImageData(img, 0, 0);
+  return d;
+}
+
+/**
+ * The field as a low-res ImageData, `w` × `h` pixels. Smooth enough to upscale with CSS: the field
+ * has no edges. `pixels` reuses an earlier `fieldPixels(w, h)`.
+ */
+export function renderFieldCPU(canvas: HTMLCanvasElement, w: number, h: number, pixels?: Uint8ClampedArray<ArrayBuffer>): HTMLCanvasElement {
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.putImageData(new ImageData(pixels ?? fieldPixels(w, h), w, h), 0, 0);
   return canvas;
 }
 

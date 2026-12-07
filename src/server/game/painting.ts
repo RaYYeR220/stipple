@@ -1,4 +1,4 @@
-import { wrapX } from '../../shared/field';
+import { PAINT_COLS, PAINT_ROWS, paintCell } from '../../shared/painting';
 import type { Pt, PaintingResponse } from '../../shared/types';
 import type { Deps } from '../ports';
 import { keys } from '../store/keys';
@@ -7,19 +7,15 @@ import { dayIndex } from '../../shared/day';
 import { HttpError } from './errors';
 import { loadDay, loadProgress, resolveSlots } from './today';
 
-export const COV_COLS = 96;
-export const COV_ROWS = 48;
+export const COV_COLS = PAINT_COLS;
+export const COV_ROWS = PAINT_ROWS;
 /** Sample kept per cue, and the most points one response carries. */
 export const CUE_SAMPLE = 150;
 export const MAX_POINTS = 3000;
 
 const f3 = (v: number) => v.toFixed(3);
 
-function cell(p: Pt): number {
-  const col = Math.min(COV_COLS - 1, Math.max(0, Math.floor(wrapX(p.x) * COV_COLS)));
-  const row = Math.min(COV_ROWS - 1, Math.max(0, Math.floor(p.y * COV_ROWS)));
-  return row * COV_COLS + col;
-}
+const cell = paintCell;
 
 const encode = (pts: Pt[]) => pts.map((p) => `${f3(p.x)},${f3(p.y)}`).join(';');
 function decode(s: string): Pt[] {

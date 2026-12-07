@@ -1,0 +1,44 @@
+/* The community painting (Painting.ts): stacked canvases; the dot layers shimmer by 0.1 opacity. */
+.paint {
+  position: relative;
+}
+.paint > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.paint-layer {
+  animation: paint-shimmer 6.4s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+.paint-layer-1 {
+  animation-duration: 8.2s;
+  animation-delay: -2.9s;
+}
+.paint-layer-2 {
+  animation-duration: 10.6s;
+  animation-delay: -6.1s;
+}
+.paint-layer-3 {
+  animation-duration: 12.8s;
+  animation-delay: -4.4s;
+}
+.paint.is-paused .paint-layer {
+  animation-play-state: paused;
+}
+@keyframes paint-shimmer {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paint-layer {
+    animation: none;
+  }
+}

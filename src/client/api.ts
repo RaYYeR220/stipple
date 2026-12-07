@@ -11,6 +11,7 @@ import type {
   GuessRequest,
   GuessResponse,
   ModQueue,
+  PaintingResponse,
   Tier,
   TodayResponse,
 } from '../shared/types';
@@ -65,6 +66,8 @@ export const api = {
   freshGuess: (req: FreshGuessRequest) => request<GuessResponse>('POST', '/api/fresh/guess', req),
   flag: (cueId: string) => request<{ flags: number; flagged: boolean }>('POST', '/api/flag', { cueId }),
   atlas: () => request<AtlasEntry[]>('GET', '/api/atlas'),
+  /** Every revealed dot from past days, plus the player's own dots of `day` once they finished it. */
+  painting: (day?: number) => request<PaintingResponse>('GET', `/api/painting${dayQ(day)}`),
   board: (kind: 'day' | 'givers', day?: number) =>
     request<BoardRow[]>('GET', `/api/board?kind=${kind}${day === undefined ? '' : `&day=${day}`}`),
   /** Posts the score as a comment, as the player. Only ever from the Share button. */
