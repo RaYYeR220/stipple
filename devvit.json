@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "stipple",
+  "name": "stipple-daily",
   "post": {
     "dir": "dist/client",
     "entrypoints": {

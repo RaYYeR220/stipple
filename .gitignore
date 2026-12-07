@@ -1,5 +1,11 @@
 node_modules/
 dist/
 .env
+.env.*
 .devvit/
 shots/
+.vscode/
+*.log
+.DS_Store
+*.tsbuildinfo
+coverage/
