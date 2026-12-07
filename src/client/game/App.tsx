@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { TodayResponse } from '../../shared/types';
 import { ApiError, api, errorText } from '../api';
 import { loggedIn, postDay, promptLogin } from '../platform';
+import { Atlas } from './views/Atlas';
+import { Board } from './views/Board';
 import { Daily } from './views/Daily';
+import { Fresh } from './views/Fresh';
+import { Give } from './views/Give';
+import { Mod } from './views/Mod';
 import { Result } from './views/Result';
 import { Bar, Notice } from './ui';
 
@@ -126,8 +131,16 @@ export function App() {
     body = <Daily today={today} onFinished={() => go('home')} />;
   } else if (screen === 'result') {
     body = <Result today={today} go={go} />;
+  } else if (screen === 'give') {
+    body = <Give go={go} />;
+  } else if (screen === 'fresh') {
+    body = <Fresh go={go} />;
+  } else if (screen === 'atlas') {
+    body = <Atlas />;
+  } else if (screen === 'board') {
+    body = <Board day={today.day} />;
   } else {
-    body = <Notice>Coming soon.</Notice>;
+    body = today.isMod ? <Mod /> : <Notice>The mod desk is for this subreddit’s moderators.</Notice>;
   }
 
   return (
