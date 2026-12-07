@@ -2,7 +2,7 @@ import { dayIndex } from '../../shared/day';
 import { detectSplit } from '../../shared/split';
 import type { CrowdSnapshot } from '../../shared/types';
 import type { Deps, Kv } from '../ports';
-import { crowd, getCue, getDay, getGuess, getMeta } from '../store/repo';
+import { crowd, getCue, getDay, getMeta, getOwnGuess } from '../store/repo';
 import type { CueRec } from '../store/repo';
 import { HttpError } from './errors';
 
@@ -35,24 +35,25 @@ export async function crowdSnapshot(kv: Kv, cueId: string, exclude?: string): Pr
 }
 
 /**
- * A crowd gives its target away. It is open to whoever has placed a dot on the cue or wrote it,
- * and to everyone for a featured cue whose day has passed (the Atlas shows those anyway).
+ * A crowd gives its target away, so this fails closed: public only for a cue that ran in a past
+ * daily (`day < today`) and is not back on today's palette. Everything else needs the viewer's
+ * own dot or authorship.
  */
 async function isPublic(deps: Deps, cue: CueRec): Promise<boolean> {
-  if (cue.status !== 'featured') return false;
+  if (cue.day === undefined) return false;
   const { epoch } = await getMeta(deps.kv);
   if (epoch === undefined) return false;
   const today = dayIndex(epoch, deps.now());
-  if (cue.day !== undefined && cue.day >= today) return false;
+  if (cue.day >= today) return false;
   const rec = await getDay(deps.kv, today);
-  return !rec?.cueIds.includes(cue.id);
+  return rec === undefined || !rec.cueIds.includes(cue.id);
 }
 
 export async function getCrowd(deps: Deps, cueId: string): Promise<CrowdSnapshot> {
   const cue = await getCue(deps.kv, cueId);
   if (!cue) throw new HttpError(404, 'no such cue');
   const uid = deps.ctx().userId;
-  const own = uid !== undefined && (cue.authorId === uid || (await getGuess(deps.kv, cueId, uid)) !== undefined);
+  const own = uid !== undefined && (cue.authorId === uid || (await getOwnGuess(deps.kv, cueId, uid)) !== undefined);
   if (!own && !(await isPublic(deps, cue))) {
     throw uid === undefined ? new HttpError(401, 'log in and place your dot first') : new HttpError(403, 'place your dot first');
   }

@@ -6,7 +6,7 @@ import { detectSplit } from '../../shared/split';
 import type { GuessRequest } from '../../shared/types';
 import { bank } from '../content/bank';
 import type { BankCue } from '../content/bank';
-import type { Deps } from '../ports';
+import type { Deps, Kv } from '../ports';
 import { keys } from '../store/keys';
 import { FakeRealtime, FakeReddit, MemoryKv, fakeCtx } from '../store/memory';
 import { getCue, putCue, putDay, setEpoch, storeGuess } from '../store/repo';
@@ -55,9 +55,10 @@ function world(today = 1) {
   return { kv, reddit, realtime, clock, d: base, as };
 }
 
+/** Seeds day n; like the daily job, every palette cue records the day it ran. */
 async function seed(kv: MemoryKv, n: number, cues: CueRec[]) {
   await setEpoch(kv, EPOCH);
-  for (const c of cues) await putCue(kv, c);
+  for (const c of cues) await putCue(kv, { ...c, day: c.day ?? n });
   await putDay(kv, n, { n, cueIds: cues.map((c) => c.id), createdAt: EPOCH + (n - 1) * DAY });
 }
 
@@ -78,6 +79,23 @@ async function status(p: Promise<unknown>): Promise<number> {
     throw e;
   }
   return 200;
+}
+
+const WRITES = new Set(['set', 'del', 'incrBy', 'expire', 'hSet', 'hSetNX', 'hIncrBy', 'hDel', 'zAdd', 'zRem', 'zIncrBy']);
+/** Wraps a Kv and records every write as `method key`. */
+function recording(kv: Kv): { kv: Kv; writes: string[] } {
+  const writes: string[] = [];
+  const proxy = new Proxy(kv, {
+    get(target, prop, receiver) {
+      const v: unknown = Reflect.get(target, prop, receiver);
+      if (typeof v !== 'function') return v;
+      return (...args: unknown[]) => {
+        if (WRITES.has(String(prop))) writes.push(`${String(prop)} ${String(args[0])}`);
+        return (v as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+  return { kv: proxy, writes };
 }
 
 describe('getToday', () => {
@@ -231,7 +249,7 @@ describe('submitGuess', () => {
     expect(second.crowd.n).toBe(3);
     expect((await getCue(w.kv, cues[0]!.id))!.plays).toBe(4);
     expect((await getToday(w.d)).dots).toBe(4);
-    expect(w.realtime.sent.filter((m) => (m.msg as { x: number }).x === 0.9)).toHaveLength(0);
+    expect(w.realtime.sent).toHaveLength(4); // alice once + three others
     expect(await w.kv.hGet(keys.guesses(cues[0]!.id), ALICE)).toMatch(/^0\.3000,0\.2000,/);
   });
 
@@ -261,7 +279,13 @@ describe('submitGuess', () => {
     const cues = palette();
     await seed(w.kv, 1, cues);
     await guess(w.d, 0, pts[0]!);
-    expect(w.realtime.sent).toEqual([{ channel: 'day_1', msg: { cueId: cues[0]!.id, x: 0.3, y: 0.2 } }]);
+    await guess(w.as(BOB), 0, pts[2]!);
+    expect(w.realtime.sent).toEqual([
+      { channel: 'day_1', msg: { cueId: cues[0]!.id, day: 1, dots: 1 } },
+      { channel: 'day_1', msg: { cueId: cues[0]!.id, day: 1, dots: 2 } },
+    ]);
+    // The ping never carries a position: a stream of positions would centroid to today's target.
+    for (const { msg } of w.realtime.sent) expect(Object.keys(msg as object).sort()).toEqual(['cueId', 'day', 'dots']);
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     const broken: Deps = { ...w.d, realtime: { send: () => Promise.reject(new Error('realtime down')) } };
     const r = await guess(broken, 1, pts[1]!);
@@ -377,8 +401,47 @@ describe('submitGuess', () => {
     expect(last!.streak).toBe(0);
     expect(await w.kv.zCard(keys.board(1))).toBe(0);
     expect(await w.kv.zCard(keys.streak(ALICE))).toBe(0);
-    expect(w.realtime.sent.every((m) => m.channel === 'day_1')).toBe(true);
     expect((await getToday(w.d, 1)).total).toBe(last!.total);
+  });
+
+  it('a late (archive) dot is scored for the player only and stays out of every crowd stat', async () => {
+    const w = world(2);
+    const day1 = palette();
+    await seed(w.kv, 1, day1);
+    await seed(w.kv, 2, palette(5));
+    const bobDot = { x: 0.28, y: 0.05 };
+    await storeGuess(w.kv, day1[0]!.id, BOB, bobDot, 90, EPOCH + HOUR); // placed on day 1 itself
+    const before = (await getCue(w.kv, day1[0]!.id))!;
+    const r = await guess(w.d, 0, pts[0]!, 1);
+    expect(r.result).toMatchObject({ cueId: day1[0]!.id, guess: pts[0], target: day1[0]!.pt, match: matchPct(deltaE(pts[0]!, day1[0]!.pt)), via: 'play' });
+    // The (public) crowd comes back, without the late dot.
+    expect(r.crowd.n).toBe(1);
+    expect(r.crowd.points).toEqual([bobDot]);
+    const after = (await getCue(w.kv, day1[0]!.id))!;
+    expect([after.plays, after.sumMatch, after.sx, after.sy, after.sumY]).toEqual([before.plays, before.sumMatch, before.sx, before.sy, before.sumY]);
+    expect((await crowdSnapshot(w.kv, day1[0]!.id)).snap.bins.reduce((s, v) => s + v, 0)).toBe(1);
+    expect(await w.kv.hGet(keys.guesses(day1[0]!.id), ALICE)).toBeUndefined();
+    expect(await w.kv.hGet(keys.lateGuesses(day1[0]!.id), ALICE)).toMatch(/^0\.3000,0\.2000,/);
+    expect(await w.kv.get(keys.dayDots(1))).toBeUndefined();
+    expect(await w.kv.hLen(keys.dayPlayers(1))).toBe(0);
+    expect(w.realtime.sent).toEqual([]);
+    const t = await getToday(w.as(), 1);
+    expect([t.players, t.dots]).toEqual([0, 0]);
+  });
+
+  it('a replayed archive guess returns the stored result', async () => {
+    const w = world(2);
+    const day1 = palette();
+    await seed(w.kv, 1, day1);
+    await seed(w.kv, 2, palette(5));
+    const first = await guess(w.d, 0, pts[0]!, 1);
+    const again = await guess(w.d, 0, { x: 0.9, y: 0.9 }, 1);
+    expect(again.result).toEqual(first.result);
+    expect(await w.kv.hGet(keys.lateGuesses(day1[0]!.id), ALICE)).toMatch(/^0\.3000,0\.2000,/);
+    // Progress lost: the late dot still resolves the slot.
+    await w.kv.del(keys.progress(1, ALICE));
+    expect((await getToday(w.d, 1)).results[0]).toMatchObject({ guess: pts[0], match: first.result.match, via: 'play' });
+    expect(await status(guess(w.d, 1, pts[1]!, 1))).toBe(200);
   });
 
   it('players are distinct users with a dot today; dots count every new guess', async () => {
@@ -411,6 +474,65 @@ describe('submitGuess', () => {
     const mine = await finish(w.d, 0.01);
     expect(mine.percentile).toBe(percentile(mine.total!, totals));
     expect((await getToday(w.d)).percentile).toBe(mine.percentile);
+  });
+
+  it('getToday completes a day whose five slots are all pre-filled, exactly once', async () => {
+    const w = world();
+    const cues = palette();
+    cues[0] = { ...cues[0]!, source: 'community', authorId: ALICE, authorName: 'alice' }; // no plays → 70
+    await seed(w.kv, 1, cues);
+    const trial: number[] = [];
+    for (let k = 1; k < 5; k++) {
+      const m = matchPct(deltaE(pts[k]!, cues[k]!.pt));
+      trial.push(m);
+      await storeGuess(w.kv, cues[k]!.id, ALICE, pts[k]!, m, EPOCH - 2 * HOUR); // Fresh round
+    }
+    const rec = recording(w.kv);
+    const d: Deps = { ...w.d, kv: rec.kv };
+    const total = 70 + trial.reduce((s, v) => s + v, 0);
+
+    const t = await getToday(d);
+    expect(t.results.map((r) => r!.via)).toEqual(['author', 'fresh', 'fresh', 'fresh', 'fresh']);
+    expect(t.total).toBe(total);
+    expect(t.streak).toBe(1);
+    expect(await w.kv.zScore(keys.board(1), ALICE)).toBe(total);
+    expect(rec.writes.filter((x) => x.startsWith('zAdd '))).toEqual([`zAdd ${keys.board(1)}`, `zAdd ${keys.streak(ALICE)}`]);
+    expect(rec.writes.filter((x) => x.startsWith('set '))).toEqual([`set ${keys.progress(1, ALICE)}`]);
+    const saved = await w.kv.get(keys.progress(1, ALICE));
+
+    rec.writes.length = 0;
+    expect(await getToday(d)).toEqual(t);
+    expect(rec.writes).toEqual([]);
+    expect(await w.kv.get(keys.progress(1, ALICE))).toBe(saved);
+    expect(await w.kv.zCard(keys.board(1))).toBe(1);
+    expect(await w.kv.zCard(keys.streak(ALICE))).toBe(1);
+  });
+
+  it('logged-out reads write nothing', async () => {
+    const w = world(2);
+    const day1 = palette();
+    await seed(w.kv, 1, day1);
+    await seed(w.kv, 2, palette(5));
+    await storeGuess(w.kv, day1[0]!.id, BOB, { x: 0.3, y: 0.1 }, 80, EPOCH + HOUR);
+    const rec = recording(w.kv);
+    const anon: Deps = { ...w.as(), kv: rec.kv };
+    await getToday(anon);
+    await getToday(anon, 1);
+    await getCard(anon);
+    await getCrowd(anon, day1[0]!.id);
+    expect(rec.writes).toEqual([]);
+  });
+
+  it('players count only users who placed a real dot that day', async () => {
+    const w = world();
+    const cues = palette();
+    await seed(w.kv, 1, cues);
+    for (let k = 0; k < 5; k++) await storeGuess(w.kv, cues[k]!.id, ALICE, pts[k]!, 50, EPOCH - HOUR); // all pre-filled
+    expect((await getToday(w.d)).total).toBe(250);
+    expect((await getToday(w.as())).players).toBe(0);
+    await guess(w.as(BOB), 0, pts[0]!);
+    const t = await getToday(w.as());
+    expect([t.players, t.dots]).toEqual([1, 1]);
   });
 
   it('recovers a stored guess whose progress write was lost', async () => {
@@ -514,6 +636,26 @@ describe('getCrowd', () => {
     expect(await status(getCrowd(w.d, 'pend'))).toBe(403);
     expect(await status(getCrowd(w.as(BOB), 'pend'))).toBe(200); // the author
     expect(await status(getCrowd(w.d, 'nope'))).toBe(404);
+  });
+
+  it('fails closed: a cue with no past day needs your own dot', async () => {
+    const w = world(2);
+    await seed(w.kv, 1, palette());
+    await seed(w.kv, 2, palette(5));
+    const loose = fromBank(bank[31]!, { id: 'loose' }); // featured, no day, in no record
+    await putCue(w.kv, loose);
+    await storeGuess(w.kv, 'loose', BOB, { x: 0.5, y: 0.5 }, 40, EPOCH);
+    expect(await status(getCrowd(w.as(), 'loose'))).toBe(401);
+    expect(await status(getCrowd(w.d, 'loose'))).toBe(403);
+    expect(await status(getCrowd(w.as(BOB), 'loose'))).toBe(200); // has a dot
+    // A past cue reused on today's palette without its day updated is still closed.
+    const reused = fromBank(bank[32]!, { id: 'reused', day: 1 });
+    await putCue(w.kv, reused);
+    const today = palette(5);
+    today[4] = reused;
+    await putDay(w.kv, 2, { n: 2, cueIds: today.map((c) => c.id), createdAt: EPOCH + DAY });
+    expect(await status(getCrowd(w.as(), 'reused'))).toBe(401);
+    expect(await status(getCrowd(w.d, 'reused'))).toBe(403);
   });
 });
 

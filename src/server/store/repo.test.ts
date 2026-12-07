@@ -13,7 +13,9 @@ import {
   getCue,
   getDay,
   getGuess,
+  getLateGuess,
   getMeta,
+  getOwnGuess,
   getProgress,
   incrDayDots,
   markPlayed,
@@ -23,6 +25,7 @@ import {
   quantizePt,
   setEpoch,
   storeGuess,
+  storeLateGuess,
   streak,
 } from './repo';
 import type { CueRec } from './repo';
@@ -187,5 +190,30 @@ describe('repo', () => {
     }
     // A finisher is never compared against themselves.
     expect(await boardPercentile(kv, 2, 'u5', scores[5]!)).toBe(percentile(scores[5]!, scores.filter((_, i) => i !== 5)));
+  });
+
+  it('late guesses are once-only and never touch crowd stats', async () => {
+    const kv = new MemoryKv();
+    await putCue(kv, cue());
+    expect(await storeLateGuess(kv, 'a', 'u1', { x: 0.2, y: 0.3 }, 80, 9)).toBe(true);
+    expect(await storeLateGuess(kv, 'a', 'u1', { x: 0.9, y: 0.9 }, 10, 10)).toBe(false);
+    expect(await kv.hGet(keys.lateGuesses('a'), 'u1')).toBe('0.2000,0.3000,80,9');
+    expect(await getLateGuess(kv, 'a', 'u1')).toEqual({ pt: { x: 0.2, y: 0.3 }, match: 80, ts: 9 });
+    expect(await getGuess(kv, 'a', 'u1')).toBeUndefined();
+    const c = (await getCue(kv, 'a'))!;
+    expect([c.plays, c.sumMatch, c.sx, c.sy, c.sumY]).toEqual([0, 0, 0, 0, 0]);
+    const r = await crowd(kv, 'a');
+    expect(r.n).toBe(0);
+    expect(r.bins.reduce((s, v) => s + v, 0)).toBe(0);
+  });
+
+  it('getOwnGuess prefers the real dot, then the late one', async () => {
+    const kv = new MemoryKv();
+    await putCue(kv, cue());
+    expect(await getOwnGuess(kv, 'a', 'u1')).toBeUndefined();
+    await storeLateGuess(kv, 'a', 'u1', { x: 0.2, y: 0.3 }, 80, 9);
+    expect(await getOwnGuess(kv, 'a', 'u1')).toEqual({ pt: { x: 0.2, y: 0.3 }, match: 80, ts: 9, late: true });
+    await storeGuess(kv, 'a', 'u1', { x: 0.5, y: 0.5 }, 60, 3);
+    expect(await getOwnGuess(kv, 'a', 'u1')).toEqual({ pt: { x: 0.5, y: 0.5 }, match: 60, ts: 3, late: false });
   });
 });

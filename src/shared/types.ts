@@ -27,4 +27,5 @@ export type AtlasEntry = { cueId: string; text: string; at: Pt; target: Pt; play
 export type BoardRow = { rank: number; name: string; avatarUrl?: string; value: number; you?: boolean };
 export type ModQueue = { pending: ModCue[]; flagged: ModCue[] };
 export type ModCue = { id: string; text: string; hex: string; author: string; plays: number; mean: number | null; flags: number };
-export type RealtimeDot = { cueId: string; x: number; y: number };
+/** Sent on `day_{n}` after each new dot. Never a position: a stream of them would centroid to the target. `dots` = the day's dot count after it. */
+export type RealtimePing = { cueId: string; day: number; dots: number };

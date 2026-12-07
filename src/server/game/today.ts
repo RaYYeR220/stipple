@@ -4,15 +4,14 @@ import type { CuePublic, SlotResult, SlotVia, TodayResponse } from '../../shared
 import type { Pt } from '../../shared/field';
 import type { Deps } from '../ports';
 import {
-  addDayPlayer,
   addToBoard,
   boardPercentile,
   crowd,
   dayCounts,
   getCue,
   getDay,
-  getGuess,
   getMeta,
+  getOwnGuess,
   getProgress,
   markPlayed,
   putProgress,
@@ -77,8 +76,8 @@ export async function slotPercentile(deps: Deps, cueId: string, uid: string, mat
 
 /**
  * A slot is resolved when the player already has a result for it: a stored one, their own cue
- * ('author': no dot, scores the crowd's mean match), or a dot already on the cue ('play' if it
- * was placed since this day opened, else 'fresh' from the Fresh round). Null = still to play.
+ * ('author': no dot, scores the crowd's mean match), or a dot already on the cue, real or late
+ * ('play' if it was placed since this day opened, else 'fresh' from the Fresh round). Null = still to play.
  */
 export async function resolveSlot(deps: Deps, dc: DayCtx, uid: string, k: number, stored: SlotResult | null): Promise<SlotResult | null> {
   if (stored) return stored;
@@ -86,7 +85,7 @@ export async function resolveSlot(deps: Deps, dc: DayCtx, uid: string, k: number
   if (cue.authorId !== undefined && cue.authorId === uid) {
     return result(cue, null, cue.plays > 0 ? Math.round(cue.sumMatch / cue.plays) : AUTHOR_DEFAULT, null, 'author');
   }
-  const g = await getGuess(deps.kv, cue.id, uid);
+  const g = await getOwnGuess(deps.kv, cue.id, uid);
   if (!g) return null;
   const via: SlotVia = g.ts >= dayStartMs(dc.epoch, dc.n) ? 'play' : 'fresh';
   return result(cue, g.pt, g.match, await slotPercentile(deps, cue.id, uid, g.match), via);
@@ -101,7 +100,8 @@ export async function resolveSlots(deps: Deps, dc: DayCtx, uid: string, p: Progr
  * Saves resolved slots (a slot already saved wins, so results never change) and completes the
  * day once all five are resolved: the total, plus the board entry and streak mark only when the
  * day is today. Those idempotent writes go before the progress write, so a crash in between is
- * repaired by the next call instead of losing the streak.
+ * repaired by the next call instead of losing the streak. Completing never makes a player: only
+ * a real dot placed that day does (see submitGuess).
  */
 export async function saveProgress(deps: Deps, dc: DayCtx, uid: string, slots: (SlotResult | null)[]): Promise<Progress> {
   const latest = await loadProgress(deps, dc.n, uid);
@@ -111,7 +111,6 @@ export async function saveProgress(deps: Deps, dc: DayCtx, uid: string, slots: (
   const resolved = merged.filter((s): s is SlotResult => s !== null);
   if (resolved.length === SLOTS) {
     const total = resolved.reduce((sum, s) => sum + s.match, 0);
-    await addDayPlayer(deps.kv, dc.n, uid);
     if (dc.n === dc.today) await Promise.all([addToBoard(deps.kv, dc.n, uid, total), markPlayed(deps.kv, uid, dc.n)]);
     next.total = total;
     next.done = true;

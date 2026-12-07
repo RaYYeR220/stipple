@@ -1,8 +1,8 @@
 import type { Pt } from '../../shared/field';
 import { deltaE, matchPct, percentile } from '../../shared/score';
-import type { GuessRequest, GuessResponse, RealtimeDot, SlotResult } from '../../shared/types';
+import type { GuessRequest, GuessResponse, RealtimePing, SlotResult } from '../../shared/types';
 import type { Deps } from '../ports';
-import { addDayPlayer, incrDayDots, quantizePt, storeGuess, streak } from '../store/repo';
+import { addDayPlayer, incrDayDots, quantizePt, storeGuess, storeLateGuess, streak } from '../store/repo';
 import { crowdSnapshot } from './crowdView';
 import { HttpError } from './errors';
 import { SLOTS, dayPercentile, loadDay, loadProgress, resolveSlot, resolveSlots, saveProgress } from './today';
@@ -20,11 +20,11 @@ export function parseGuess(body: unknown): { day: number; slot: number; pt: Pt }
   return { day, slot, pt };
 }
 
-async function publishDot(deps: Deps, n: number, dot: RealtimeDot): Promise<void> {
+async function ping(deps: Deps, n: number, msg: RealtimePing): Promise<void> {
   try {
-    await deps.realtime.send(`day_${n}`, dot);
+    await deps.realtime.send(`day_${n}`, msg);
   } catch (e) {
-    // Live dots are a nicety; the stored guess is what counts.
+    // Live pings are a nicety; the stored guess is what counts.
     console.error(`realtime send to day_${n} failed`, e);
   }
 }
@@ -32,7 +32,9 @@ async function publishDot(deps: Deps, n: number, dot: RealtimeDot): Promise<void
 /**
  * POST /api/guess. One dot per player per cue, scored here and stored before its target is
  * revealed. A slot that is already resolved returns its stored result unchanged (no rescoring,
- * nothing counted twice). 401 logged out · 400 bad body · 404 no such open day · 409 out of order.
+ * nothing counted twice). A dot on a past day (its targets are public by then) is a late dot:
+ * scored for the player only and kept out of every crowd stat, counter and ping.
+ * 401 logged out · 400 bad body · 404 no such open day · 409 out of order.
  */
 export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessResponse> {
   const uid = deps.ctx().userId;
@@ -47,10 +49,13 @@ export async function submitGuess(deps: Deps, req: GuessRequest): Promise<GuessR
     const open = slots.findIndex((s) => s === null);
     if (open < slot) throw new HttpError(409, `play slot ${open} first`);
     const match = matchPct(deltaE(pt, cue.pt));
-    if (await storeGuess(deps.kv, cue.id, uid, pt, match, deps.now())) {
-      placed = { cueId: cue.id, guess: pt, target: cue.pt, match, percentile: null, via: 'play' };
-      await Promise.all([incrDayDots(deps.kv, dc.n), addDayPlayer(deps.kv, dc.n, uid)]);
-      await publishDot(deps, dc.n, { cueId: cue.id, x: pt.x, y: pt.y });
+    const mine: SlotResult = { cueId: cue.id, guess: pt, target: cue.pt, match, percentile: null, via: 'play' };
+    if (dc.n < dc.today) {
+      if (await storeLateGuess(deps.kv, cue.id, uid, pt, match, deps.now())) placed = mine;
+    } else if (await storeGuess(deps.kv, cue.id, uid, pt, match, deps.now())) {
+      placed = mine;
+      const [dots] = await Promise.all([incrDayDots(deps.kv, dc.n), addDayPlayer(deps.kv, dc.n, uid)]);
+      await ping(deps, dc.n, { cueId: cue.id, day: dc.n, dots });
     }
   }
 

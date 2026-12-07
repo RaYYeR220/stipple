@@ -132,10 +132,12 @@ function parseGuessRow(raw: string | undefined): StoredGuess | undefined {
   return { pt: { x, y }, match, ts: ts !== undefined && Number.isFinite(ts) ? ts : 0 };
 }
 
+const guessRow = (q: Pt, match: number, ts: number) => `${f4(q.x)},${f4(q.y)},${Math.round(match)},${Math.round(ts)}`;
+
 /** True if this uid had not guessed this cue yet. Counters only move when the claim succeeds. */
 export async function storeGuess(kv: Kv, cueId: string, uid: string, pt: Pt, match: number, ts: number): Promise<boolean> {
   const q = quantizePt(pt);
-  const won = await kv.hSetNX(keys.guesses(cueId), uid, `${f4(q.x)},${f4(q.y)},${Math.round(match)},${Math.round(ts)}`);
+  const won = await kv.hSetNX(keys.guesses(cueId), uid, guessRow(q, match, ts));
   if (won !== 1) return false;
   const k = keys.cue(cueId);
   const ang = 2 * Math.PI * q.x;
@@ -153,6 +155,23 @@ export async function storeGuess(kv: Kv, cueId: string, uid: string, pt: Pt, mat
 /** This uid's stored guess on a cue, if any. */
 export async function getGuess(kv: Kv, cueId: string, uid: string): Promise<StoredGuess | undefined> {
   return parseGuessRow(await kv.hGet(keys.guesses(cueId), uid));
+}
+
+/** A dot placed after its day ended: once-only like storeGuess, but no counter, bin or crowd sum moves. */
+export async function storeLateGuess(kv: Kv, cueId: string, uid: string, pt: Pt, match: number, ts: number): Promise<boolean> {
+  return (await kv.hSetNX(keys.lateGuesses(cueId), uid, guessRow(quantizePt(pt), match, ts))) === 1;
+}
+export async function getLateGuess(kv: Kv, cueId: string, uid: string): Promise<StoredGuess | undefined> {
+  return parseGuessRow(await kv.hGet(keys.lateGuesses(cueId), uid));
+}
+
+export type OwnGuess = StoredGuess & { late: boolean };
+/** The player's dot on a cue: the real (crowd) one first, else a late one. */
+export async function getOwnGuess(kv: Kv, cueId: string, uid: string): Promise<OwnGuess | undefined> {
+  const real = await getGuess(kv, cueId, uid);
+  if (real) return { ...real, late: false };
+  const late = await getLateGuess(kv, cueId, uid);
+  return late ? { ...late, late: true } : undefined;
 }
 
 export type Crowd = {
