@@ -691,6 +691,14 @@ body,
 .r-act .btn-secondary {
   min-height: 46px;
 }
+.act-sub {
+  margin: 6px 0 2px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
 /* Share: the exact comment it posts, shown above the button that posts it. */
 .share {
   display: grid;

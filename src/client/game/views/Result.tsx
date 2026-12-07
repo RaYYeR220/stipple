@@ -167,9 +167,14 @@ export function Result({ today, go }: { today: TodayResponse; go: (v: View) => v
       <PaintingBand day={today.day} results={results} earlier={earlier} />
 
       <div className="r-act">
-        <button type="button" className="btn btn-primary btn-block act" onClick={() => go('give')}>
-          Leave a cue for tomorrow
-        </button>
+        <div className="give-cta">
+          <button type="button" className="btn btn-primary btn-block act" aria-describedby="give-sub" onClick={() => go('give')}>
+            Leave a cue
+          </button>
+          <p className="act-sub" id="give-sub">
+            The crowd’s best-read cues make tomorrow’s palette.
+          </p>
+        </div>
         {/* Sharing posts a comment as the player: the button says so, and the exact text shows first. */}
         <div className="share">
           <p className="share-prev">
