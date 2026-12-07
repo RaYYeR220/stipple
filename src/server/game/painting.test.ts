@@ -74,7 +74,7 @@ describe('community painting', () => {
     const p = await getPainting(w.anon);
     expect(p.dots).toBe(3);
     expect(p.points.some((q) => q.x === 0.9)).toBe(false);
-    expect(await w.kv.hGet(keys.paintPts, `1:${id}`)).not.toContain('0.900,0.900');
+    expect(await w.kv.hGet(keys.paintPts(1), id!)).not.toContain('0.900,0.900');
   });
 
   it('day 2 sees day-1 points but never its own (today) points', async () => {
@@ -147,10 +147,71 @@ describe('community painting', () => {
     await seedDay(w2.kv, 1, 'a', 5);
     const orig = w2.kv.hSet.bind(w2.kv);
     w2.kv.hSet = async (k, f) => {
-      if (k === keys.paintPts) throw new Error('boom');
+      if (k === keys.paintPts(1)) throw new Error('boom');
       return orig(k, f);
     };
     expect((await runDaily(w2.d)).created).toBe(true);
-    expect(await w2.kv.get(keys.paintFolded(1))).toBeUndefined();
+    expect(await w2.kv.hGet(keys.paintDays, '1')).toBeUndefined();
+    expect(await w2.kv.get(keys.dailyLock(2))).toBeUndefined();
+  });
+
+  it('coverage maths: 100 distinct 96x48 cells (with repeats) = 0.022', async () => {
+    const w = world();
+    const [id] = await seedDay(w.kv, 1, 'a', 1);
+    let k = 0;
+    for (let c = 0; c < 10; c++)
+      for (let r = 0; r < 10; r++) {
+        const p = { x: (c + 0.5) / 96, y: (r + 0.5) / 48 };
+        await storeGuess(w.kv, id!, `a${k}`, p, 50, k);
+        await storeGuess(w.kv, id!, `b${k++}`, p, 50, k);
+      }
+    await foldDay(w.d, 1);
+    const p = await getPainting(w.anon);
+    expect(p.dots).toBe(200);
+    expect(p.coverage).toBe(0.022);
+  });
+
+  it('a failure mid-fold then a retry gives exact counts', async () => {
+    const w = world();
+    const ids = await seedDay(w.kv, 1, 'a', 2);
+    for (const id of ids) await dots(w.kv, id, 10);
+    const orig = w.kv.hSet.bind(w.kv);
+    let fail = true;
+    w.kv.hSet = async (k, f) => {
+      if (fail && k === keys.paintCov) throw new Error('boom');
+      return orig(k, f);
+    };
+    await expect(foldDay(w.d, 1)).rejects.toThrow('boom');
+    expect((await getPainting(w.anon)).days).toBe(0);
+    fail = false;
+    await foldDay(w.d, 1);
+    const once = await getPainting(w.anon);
+    expect(once.dots).toBe(20);
+    expect(once.days).toBe(1);
+    await foldDay(w.d, 1);
+    expect(await getPainting(w.anon)).toEqual(once);
+  });
+
+  it('runDaily folds every missed day, and the budget spreads across all days', async () => {
+    const w = world(4);
+    for (let n = 1; n <= 3; n++) {
+      const ids = await seedDay(w.kv, n, `m${n}-`, 5);
+      await dots(w.kv, ids[0]!, 5, `u${n}`);
+    }
+    await runDaily(w.d);
+    const p = await getPainting(w.anon);
+    expect(p.days).toBe(3);
+    expect(p.dots).toBe(15);
+
+    const w2 = world(31);
+    for (let n = 1; n <= 30; n++) {
+      const ids = await seedDay(w2.kv, n, `s${n}-`, 5);
+      for (const id of ids) await dots(w2.kv, id, 150);
+      await foldDay(w2.d, n);
+    }
+    const q = await getPainting(w2.anon);
+    expect(q.points).toHaveLength(3000);
+    // 100 per day from each of the 30 days, not the newest four.
+    expect(q.dots).toBe(30 * 750);
   });
 });

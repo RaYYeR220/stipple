@@ -31,35 +31,39 @@ function decode(s: string): Pt[] {
   return out;
 }
 
+/** Deterministic stride sample of at most `limit` items, evenly spread. */
+function spread<T>(xs: T[], limit: number): T[] {
+  if (xs.length <= limit) return xs;
+  return Array.from({ length: limit }, (_, i) => xs[Math.floor((i * xs.length) / limit)]!);
+}
+
+export async function isFolded(deps: Deps, n: number): Promise<boolean> {
+  return (await deps.kv.hGet(keys.paintDays, String(n))) !== undefined;
+}
+
 /**
- * Folds a finished day's on-time dots (never late `cgl` dots) into the painting. Idempotent via a flag
- * claimed first and released if anything fails, so a retry folds the day exactly once.
+ * Folds a finished day's on-time dots (never late `cgl` dots) into the painting. Every write is an
+ * overwrite of per-day data or a set-to-1 of a union cell, and the day is marked folded last, so a
+ * retry after any partial failure converges to exact numbers.
  */
 export async function foldDay(deps: Deps, n: number): Promise<{ folded: boolean }> {
   const { kv } = deps;
   const rec = await getDay(kv, n);
-  if (!rec) return { folded: false };
-  const flag = keys.paintFolded(n);
-  if (!(await kv.set(flag, '1', { nx: true }))) return { folded: false };
-  try {
-    const counts = new Map<number, number>();
-    const samples: Record<string, string> = {};
-    let dots = 0;
-    for (const id of rec.cueIds) {
-      const c = await crowd(kv, id, CUE_SAMPLE);
-      const all = c.n > c.pts.length ? await crowd(kv, id, Number.MAX_SAFE_INTEGER) : c;
-      for (const p of all.pts) counts.set(cell(p), (counts.get(cell(p)) ?? 0) + 1);
-      dots += all.n;
-      samples[`${n}:${id}`] = encode(c.pts);
-    }
-    if (Object.keys(samples).length) await kv.hSet(keys.paintPts, samples);
-    for (const [i, v] of counts) await kv.hIncrBy(keys.paintCov, String(i), v);
-    await kv.incrBy(keys.paintDots, dots);
-    await kv.incrBy(keys.paintDays, 1);
-  } catch (e) {
-    await kv.del(flag);
-    throw e;
+  if (!rec || (await isFolded(deps, n))) return { folded: false };
+  const cells = new Set<number>();
+  const samples: Record<string, string> = {};
+  let dots = 0;
+  for (const id of rec.cueIds) {
+    const c = await crowd(kv, id, Number.MAX_SAFE_INTEGER);
+    for (const p of c.pts) cells.add(cell(p));
+    dots += c.n;
+    // Same stride rule as crowd(): at most CUE_SAMPLE dots, evenly spaced.
+    const step = c.pts.length > CUE_SAMPLE ? Math.ceil(c.pts.length / CUE_SAMPLE) : 1;
+    samples[id] = encode(c.pts.filter((_, i) => i % step === 0));
   }
+  if (Object.keys(samples).length) await kv.hSet(keys.paintPts(n), samples);
+  if (cells.size) await kv.hSet(keys.paintCov, Object.fromEntries([...cells].map((i) => [String(i), '1'])));
+  await kv.hSet(keys.paintDays, { [String(n)]: String(dots) });
   return { folded: true };
 }
 
@@ -84,29 +88,23 @@ export async function getPainting(deps: Deps, day?: number): Promise<PaintingRes
   if (day !== undefined && (!Number.isSafeInteger(day) || day < 1)) throw new HttpError(400, 'bad day');
   const { epoch } = await getMeta(kv);
   const today = epoch === undefined ? 0 : dayIndex(epoch, deps.now());
-  const [pts, cov, dots, days, mine] = await Promise.all([
-    kv.hGetAll(keys.paintPts),
-    kv.hGetAll(keys.paintCov),
-    kv.get(keys.paintDots),
-    kv.get(keys.paintDays),
-    mineOf(deps, day),
-  ]);
+  const [daysHash, cov, mine] = await Promise.all([kv.hGetAll(keys.paintDays), kv.hGetAll(keys.paintCov), mineOf(deps, day)]);
   // Public crowds only: a cue's dots join the painting once its day is over.
-  const fields = Object.keys(pts)
-    .map((f) => ({ f, n: Number(f.slice(0, f.indexOf(':'))) }))
-    .filter((e) => e.n < today)
-    .sort((a, b) => b.n - a.n || (a.f < b.f ? -1 : 1));
+  const folded = Object.keys(daysHash).map(Number).filter((n) => n < today).sort((a, b) => a - b);
+  const perDay = Math.ceil(MAX_POINTS / Math.max(1, folded.length));
+  const rows = await Promise.all(folded.map((n) => kv.hGetAll(keys.paintPts(n))));
   const points: Pt[] = [];
-  for (const { f } of fields) {
-    if (points.length >= MAX_POINTS) break;
-    points.push(...decode(pts[f]!).slice(0, MAX_POINTS - points.length));
-  }
+  rows.forEach((row) => {
+    const day = Object.keys(row).sort().flatMap((id) => decode(row[id]!));
+    points.push(...spread(day, perDay));
+  });
+  points.length = Math.min(points.length, MAX_POINTS);
   const filled = Object.values(cov).filter((v) => Number(v) >= 1).length;
   return {
     points,
     coverage: Math.round((filled / (COV_COLS * COV_ROWS)) * 1000) / 1000,
-    dots: Number(dots ?? 0),
-    days: Number(days ?? 0),
+    dots: folded.reduce((t, n) => t + Number(daysHash[String(n)]), 0),
+    days: folded.length,
     mine,
   };
 }

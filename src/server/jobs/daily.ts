@@ -12,6 +12,7 @@ import { STICKY_TEXT, dailyFallback, dailyTitle } from './copy';
 import { MIN_DELTA_E, pickCommunity, recentAtlasTexts } from './promote';
 
 const LOCK_SECONDS = 300;
+const FOLD_WINDOW = 30;
 
 type Plan = {
   cues: CueRec[];
@@ -188,12 +189,13 @@ export async function runDaily(deps: Deps, src: readonly BankCue[] = bank): Prom
   const got = await deps.kv.set(lock, token, { nx: true, expiration: new Date(deps.now() + LOCK_SECONDS * 1000) });
   if (!got) return { day: n, created: false };
   try {
-    // Yesterday's dots join the community painting before today's palette exists. Idempotent; never blocks posting.
-    if (n > 1) {
+    // Finished days join the community painting before today's palette exists: every unfolded day
+    // with a record (last 30), so a missed run heals. Idempotent; a failure never blocks posting.
+    for (let d = Math.max(1, n - FOLD_WINDOW); d < n; d++) {
       try {
-        await foldDay(deps, n - 1);
+        await foldDay(deps, d);
       } catch (e) {
-        console.error('painting fold failed', e);
+        console.error(`painting fold of day ${d} failed`, e);
       }
     }
     let rec = await getDay(deps.kv, n);

@@ -31,12 +31,12 @@ export const keys = {
   dayPlayers: (n: number) => `dp:${n}`,
   /** Counter: new guesses stored on day n's palette. */
   dayDots: (n: number) => `dd:${n}`,
-  /** Journeys telemetry id for a player's day n ('-' = none could be started). */
-  /** Community painting: coverage counts per 96x48 cell, dot and day counters, per-cue point samples, per-day fold flag. */
-  paintCov: 'paint:cov',
-  paintDots: 'paint:dots',
+  /** Community painting. Hash n -> dots of every folded day (written last, so presence = folded). */
   paintDays: 'paint:days',
-  paintPts: 'paint:pts',
-  paintFolded: (n: number) => `paint:folded:${n}`,
+  /** Union coverage over folded days: hash 96x48 cell index -> '1'. */
+  paintCov: 'paint:cov',
+  /** Day n's point samples: hash cueId -> `x,y;x,y;...`. */
+  paintPts: (n: number) => `paint:pts:${n}`,
+  /** Journeys telemetry id for a player's day n ('-' = none could be started). */
   journey: (n: number, uid: string) => `jr:${n}:${uid}`,
 };
