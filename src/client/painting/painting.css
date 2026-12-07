@@ -1,8 +1,7 @@
-/* The community painting (Painting.ts): stacked canvases; the dot layers shimmer by 0.1 opacity. */
-.paint {
-  position: relative;
-}
-.paint > canvas {
+/* The community painting (Painting.ts): stacked canvases; the dot layers shimmer by 0.1 opacity.
+   The host positions itself (relative or absolute). */
+.paint-layer,
+.paint-over {
   position: absolute;
   inset: 0;
   display: block;
@@ -26,7 +25,7 @@
   animation-duration: 12.8s;
   animation-delay: -4.4s;
 }
-.paint.is-paused .paint-layer {
+.paint-layer.is-paused {
   animation-play-state: paused;
 }
 @keyframes paint-shimmer {

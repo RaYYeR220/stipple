@@ -11,7 +11,11 @@ export const FLY_EASE = 'cubic-bezier(.16,1,.3,1)';
  * from the swatch's box to its place in the painting) and lands there with a small ripple.
  * Reduced motion: no flight, the dots simply appear. Returns a cancel.
  */
-export function flyIn(flights: { from: Element; to: Pt }[], painting: Painting, opts: { reduced: boolean; onDone?: () => void }): () => void {
+export function flyIn(
+  flights: { from: Element; to: Pt }[],
+  painting: Painting,
+  opts: { reduced: boolean; onLand?: () => void; onDone?: () => void },
+): () => void {
   const copies: HTMLElement[] = [];
   const anims: Animation[] = [];
   let left = flights.length;
@@ -44,6 +48,7 @@ export function flyIn(flights: { from: Element; to: Pt }[], painting: Painting, 
     anims.push(anim);
     anim.onfinish = () => {
       painting.land(f.to);
+      opts.onLand?.();
       copy.remove();
       landed();
     };

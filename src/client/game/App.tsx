@@ -9,7 +9,7 @@ import { Fresh } from './views/Fresh';
 import { Give } from './views/Give';
 import { Mod } from './views/Mod';
 import { Result } from './views/Result';
-import { Bar, Notice } from './ui';
+import { Bar, Notice, SoundToggle } from './ui';
 
 export type Screen = 'play' | 'result' | 'give' | 'fresh' | 'atlas' | 'board' | 'mod';
 /** A screen, or `home`: the day's palette, or its result once it is done. */
@@ -162,6 +162,7 @@ export function App() {
               <span className="bar-day">
                 #{today.day} · {today.label}
               </span>
+              {screen === 'result' ? <SoundToggle /> : null}
             </>
           ) : (
             modLink

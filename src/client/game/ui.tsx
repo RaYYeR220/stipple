@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { sound } from '../audio';
 import { fieldHex } from '../../shared/field';
 import type { Pt } from '../../shared/field';
 import type { CuePublic } from '../../shared/types';
@@ -57,6 +59,26 @@ export function Pips({ at, done }: { at: number; done: readonly boolean[] }) {
         {at + 1} of {done.length}
       </span>
     </span>
+  );
+}
+
+/** Sound on or off (remembered). A plain speaker glyph, no tile. */
+export function SoundToggle() {
+  const [muted, setMuted] = useState(sound.muted);
+  useEffect(() => sound.watch(setMuted), []);
+  return (
+    <button
+      type="button"
+      className="btn btn-quiet bar-sound"
+      aria-pressed={!muted}
+      aria-label={muted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
+      onClick={() => sound.setMuted(!muted)}
+    >
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 7h2.5L9 4v10l-3.5-3H3z" fill="currentColor" stroke="none" />
+        {muted ? <path d="M12 7l4 4M16 7l-4 4" /> : <path d="M11.5 6.5a3.5 3.5 0 0 1 0 5M13.5 4.5a6.4 6.4 0 0 1 0 9" />}
+      </svg>
+    </button>
   );
 }
 

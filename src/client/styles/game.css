@@ -62,6 +62,11 @@ body,
 .bar-mod {
   margin-right: calc(-1 * var(--s-2));
 }
+.bar-sound {
+  width: var(--tap-s);
+  margin: 0 calc(-1 * var(--s-3)) 0 calc(-1 * var(--s-2));
+  padding: 0;
+}
 .bar-day {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -357,12 +362,13 @@ body,
 }
 .read-place.hide {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(-4px);
+  transition-duration: 160ms;
   pointer-events: none;
 }
 .read-reveal {
   bottom: 0;
-  animation: rise 500ms var(--ease) both;
+  animation: rise 500ms var(--ease) 140ms both;
 }
 .nm {
   margin: 0;
@@ -894,19 +900,36 @@ body,
   min-height: 0;
   padding: var(--s-2) var(--gutter) 0;
 }
+.atlas-paint {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+.atlas-paint.is-dim {
+  opacity: 0.16;
+}
+.field.is-peeking .atlas-paint {
+  opacity: 0;
+}
+.atlas-field .field-marks {
+  z-index: 1;
+}
 .atlas-labels {
   position: absolute;
   inset: 0;
+  z-index: 2;
   overflow: hidden;
   border-radius: inherit;
 }
 .atlas-word {
   position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 0 4px;
+  left: 0;
+  top: 0;
+  display: block;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
@@ -914,7 +937,6 @@ body,
   letter-spacing: -0.01em;
   line-height: 1;
   white-space: nowrap;
-  transform: translate(-8px, -50%);
   cursor: pointer;
   transition:
     opacity var(--dur) linear,
@@ -923,30 +945,49 @@ body,
 .atlas-word::before {
   content: '';
   position: absolute;
-  inset: -8px -2px;
+  inset: -8px -4px;
 }
-.atlas-word.is-flip {
-  flex-direction: row-reverse;
-  transform: translate(calc(-100% + 8px), -50%);
+.atlas-text {
+  display: block;
+  padding: 3px 7px 4px;
+  border-radius: var(--r-pill);
+  background: rgba(244, 243, 239, 0.86);
+}
+.atlas-word.is-crowded .atlas-text {
+  visibility: hidden;
+}
+.atlas-word.is-crowded.is-sel .atlas-text {
+  visibility: visible;
 }
 .atlas-pin {
-  flex: none;
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(18, 17, 16, 0.25);
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 0 0 2.5px rgba(18, 17, 16, 0.35);
 }
 .atlas-labels.has-sel .atlas-word:not(.is-sel) {
   opacity: 0.25;
+}
+.atlas-word.is-sel {
+  z-index: 1;
 }
 .atlas-word.is-sel .atlas-pin {
   box-shadow:
     0 0 0 1.5px #fff,
     0 0 0 2.5px var(--ink);
 }
-/* While the field shows (a peek), labels take the contrast the field needs. */
-.field.is-peeking .atlas-word[data-light='0'] {
-  color: #fff;
+.atlas-word.is-sel .atlas-text {
+  background: var(--ground);
+  box-shadow: 0 0 0 1px var(--hair-strong);
+}
+/* While the field shows (a peek), labels sit on the field: keep their pills, drop the dimming. */
+.field.is-peeking .atlas-labels.has-sel .atlas-word:not(.is-sel) {
+  opacity: 0.6;
 }
 .atlas-sheet {
   display: flex;

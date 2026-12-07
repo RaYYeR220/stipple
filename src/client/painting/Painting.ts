@@ -21,6 +21,8 @@ export type PaintingOptions = {
   entrance?: boolean;
   /** After the entrance, the newest dots arrive one by one (default); false puts them in the entrance. */
   arrivals?: boolean;
+  /** Inset the dots by their radius top and bottom (default), so none is clipped; false maps y exactly. */
+  pad?: boolean;
   /** Share (0..1) of the older dots drawn so far, for a count-up beside the painting. */
   onProgress?: (k: number) => void;
 };
@@ -85,7 +87,6 @@ export class Painting {
     private readonly host: HTMLElement,
     private readonly opts: PaintingOptions,
   ) {
-    host.classList.add('paint');
     for (let k = 0; k < LAYERS; k++) {
       const c = document.createElement('canvas');
       c.className = `paint-layer paint-layer-${k}`;
@@ -150,7 +151,7 @@ export class Painting {
   }
 
   private py(y: number): number {
-    const pad = this.r + 1;
+    const pad = this.opts.pad === false ? 0 : this.r + 1;
     return pad + y * Math.max(0, this.h - 2 * pad);
   }
 
@@ -182,7 +183,8 @@ export class Painting {
 
   private visible(on: boolean): void {
     this.on = on;
-    this.host.classList.toggle('is-paused', !on);
+    // On the canvases, not the host: the host's own classes may belong to a framework.
+    for (const c of this.layers) c.classList.toggle('is-paused', !on);
     if (!on) {
       if (this.elapsed >= 0 && this.resumedAt) this.elapsed += performance.now() - this.resumedAt;
       this.resumedAt = 0;

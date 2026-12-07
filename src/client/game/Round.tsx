@@ -4,6 +4,7 @@ import type { Pt } from '../../shared/field';
 import { nameColour } from '../../shared/namer';
 import type { CrowdSnapshot, CuePublic, GuessResponse, SlotResult } from '../../shared/types';
 import { api, errorText } from '../api';
+import { sound } from '../audio';
 import type { CrowdLayer } from '../field/Crowd';
 import { Field } from '../field/Field';
 import { newPoints } from '../field/geometry';
@@ -138,12 +139,14 @@ export function Round(props: RoundProps) {
     }
     setPhase('locking');
     setError(null);
+    sound.tick('lock');
     try {
       const res = await lock(dot);
       setResult(res.result);
       setCrowd(res.crowd);
       setPhase('reveal');
       land(res.result.target, res.crowd, 0);
+      sound.rain(res.crowd.points.length, reducedMotion() ? 0 : RAIN_AT);
       // Keyboard flow: Enter again goes on to the next cue.
       requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.round .next')?.focus({ preventScroll: true }));
     } catch (e) {
@@ -153,6 +156,7 @@ export function Round(props: RoundProps) {
   };
 
   const onChange = (p: Pt) => {
+    sound.tick('drop');
     setDot(p);
     setPreview(null);
     setAnnounce(`Your dot: ${nameColour(p)}`);
@@ -198,7 +202,7 @@ export function Round(props: RoundProps) {
 
       <section className="bot" aria-label={placing ? 'Your dot' : 'Reveal'}>
         <div className="read">
-          <div className={`read-place${placing || !scoreIn ? '' : ' hide'}`} aria-hidden={!placing}>
+          <div className={`read-place${placing || (!scoreIn && !prefilled) ? '' : ' hide'}`} aria-hidden={!placing}>
             <PlaceReadout cue={cue} hint={props.hint === true} dot={yourDot} preview={placing ? preview : null} locked={!placing} />
             <span className="sr-only" aria-live="polite">
               {announce}

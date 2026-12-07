@@ -4,6 +4,7 @@ import type { Pt } from '../../../shared/field';
 import { nameColour } from '../../../shared/namer';
 import type { CrowdSnapshot, PaintingResponse, SlotResult, TodayResponse } from '../../../shared/types';
 import { ApiError, api, errorText } from '../../api';
+import { sound } from '../../audio';
 import { Painting } from '../../painting/Painting';
 import { coverageGain, pctFine } from '../../painting/coverage';
 import { flyIn } from '../../painting/flyIn';
@@ -258,7 +259,7 @@ function PaintingBand({ day, results }: { day: number; results: SlotResult[] }) 
               const to = mine[j];
               return from && to ? [{ from, to }] : [];
             });
-            cancelFly = flyIn(flights, painting, { reduced: reducedMotion(), onDone: () => setLanded(true) });
+            cancelFly = flyIn(flights, painting, { reduced: reducedMotion(), onLand: () => sound.tick('land'), onDone: () => setLanded(true) });
           },
           reducedMotion() ? 0 : FLY_AFTER_MS,
         );

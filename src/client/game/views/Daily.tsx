@@ -5,7 +5,7 @@ import { api } from '../../api';
 import { store } from '../../platform';
 import { Round } from '../Round';
 import { SLOTS, formatSeen, nextOpen, parseSeen } from '../progress';
-import { Bar, Pips } from '../ui';
+import { Bar, Pips, SoundToggle } from '../ui';
 
 const seenKey = (day: number) => `seen:${day}`;
 
@@ -42,6 +42,7 @@ export function Daily({ today, onFinished, barExtra }: { today: TodayResponse; o
           <>
             {barExtra}
             <Pips at={slot} done={done} />
+            <SoundToggle />
           </>
         }
       />
